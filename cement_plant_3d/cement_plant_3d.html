@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 </head>
 <body>
-<meta name="b365-build" content="2026-11-30 14:08">
+<meta name="b365-build" content="2026-11-30 15:01">
 <title>Blue365 공정 지도</title>
 <style>
 /* 레이아웃: 왼쪽 세로 메뉴 + 상단 바 + 전체 화면 3D 공정 지도 위에 흰 카드 오버레이 (Blue365 UI) */
@@ -494,6 +494,8 @@ table.ks td.r,table.ks th.r{text-align:right}
 .maptop>*{pointer-events:auto}
 .ptabs{position:relative;flex:0 1 auto;min-width:0;display:flex;gap:2px;background:var(--card);border-radius:16px;box-shadow:var(--shadow);padding:0 8px;max-width:calc(100% - 470px);overflow-x:auto;scrollbar-width:none}
 .ptabs::-webkit-scrollbar{display:none}
+.ptabs .tback{display:inline-flex;align-items:center;gap:4px;align-self:center;margin-left:6px;padding:5px 10px;border:0;border-radius:999px;background:var(--accent-soft);color:var(--accent);font:inherit;font-size:12px;font-weight:700;white-space:nowrap;cursor:pointer}
+.ptabs .tback .ic{width:14px;height:14px}
 .views.nodetail .ptabs{max-width:none}
 .ptabs{max-width:none}
 .ptabs button{position:relative;height:48px;padding:0 12px;font-weight:700;font-size:14px;color:var(--fg3);white-space:nowrap;display:inline-flex;align-items:center;gap:6px;transition:color .2s var(--ease)}
@@ -606,7 +608,7 @@ table.ks td.r,table.ks th.r{text-align:right}
     <div id="areaNav" style="max-height:300px"></div>
     <div class="grp" id="kilnGrp"><span>킬른 호기</span><button type="button" id="kilnToggle" aria-label="킬른 호기 접기" aria-expanded="true"><span data-ic="chevD"></span></button></div>
     <div id="kilnNav" style="max-height:300px;display:flex;flex-direction:column;gap:2px;overflow:hidden;transition:max-height .3s var(--ease)"></div>
-    <div class="side-foot"><div class="ver" id="verTxt" title="화면 파일 버전 (만든 시각)">버전 2026-11-30 14:08</div><button class="nav" type="button" id="collapseBtn" aria-label="메뉴 접기"><span data-ic="chevsL"></span><span>메뉴 접기</span></button></div>
+    <div class="side-foot"><div class="ver" id="verTxt" title="화면 파일 버전 (만든 시각)">버전 2026-11-30 15:01</div><button class="nav" type="button" id="collapseBtn" aria-label="메뉴 접기"><span data-ic="chevsL"></span><span>메뉴 접기</span></button></div>
   </aside>
 
   <div class="main">
@@ -648,7 +650,7 @@ table.ks td.r,table.ks th.r{text-align:right}
           <button type="button" data-cam="rl" aria-label="왼쪽으로 회전" data-ic="rotL"></button>
           <button type="button" data-cam="rr" aria-label="오른쪽으로 회전" data-ic="rotR"></button>
           <hr>
-          <button type="button" data-cam="home" aria-label="전체 보기" data-ic="home"></button>
+          <button type="button" data-cam="home" aria-label="이 탭 처음 화면" data-ic="home"></button>
           <hr>
           <button type="button" id="panTgl" aria-label="아래 카드 숨기기" data-tip="로트 추적 · 설비·시료·출하 목록 숨기기" aria-pressed="false" data-ic="eyeOff"></button>
           <button type="button" id="tagTgl" aria-label="설비 이름표 숨기기" data-tip="설비·차량 이름표 숨기기 (선택한 설비와 선박 이름표는 표시)" aria-pressed="false" data-ic="label"></button>
@@ -2461,7 +2463,7 @@ function applyTabVis(union){if(!THREEOK||!scene)return;
   if(union){EQ.forEach(e=>{if(inTab(e))EQOBJ[e.id].visible=true;});for(const k in DECO)if(curTab==='all'||curTab===k)DECO[k].visible=true;return;}
   TABVIS_PEND=0;EQ.forEach(e=>EQOBJ[e.id].visible=inTab(e));for(const k in DECO)DECO[k].visible=curTab==='all'||curTab===k;}
 function setTab(t,o={}){
-  if(!TAB[t])t='all';curTab=t;try{localStorage.setItem('b365-tab',t);}catch(e){}
+  if(!TAB[t])t='all';curTab=t;if(!o.temp)try{localStorage.setItem('b365-tab',t);}catch(e){}   // temp: 상황판 자동 전환은 기억하지 않음
   const fly=THREEOK&&!REDUCED&&!o.keepSel;if(fly){applyTabVis(true);TABVIS_PEND=performance.now();}else applyTabVis();
   if(!o.keepSel){if(sel&&((sel.type==='eq'&&!inTab(E[sel.id]))||(sel.type==='truck'&&!truckInTab(TRUCKS.find(x=>x.id===sel.id)||{kind:'bct'}))))select(null);
     if(THREEOK){Object.assign(goal,homeView());if(REDUCED)Object.assign(cam,goal);}}
@@ -2469,7 +2471,7 @@ function setTab(t,o={}){
 }
 function tabBadge(t){const es=EQ.filter(e=>inTab(e,t));const bad=es.some(e=>eqStatus(e)==='bad'),n=es.filter(e=>RANK[eqStatus(e)]>0).length;return {n,bad,total:es.length};}
 function renderTabs(){
-  const h=TABS.map(t=>{const b=tabBadge(t.id);return `<button type="button" role="tab" aria-selected="${curTab===t.id}" class="${curTab===t.id?'on':''}" data-ptab="${t.id}">${t.name}${b.n?`<i class="tdot${b.bad?' b':''}" title="이상 ${b.n}건"></i>`:''}</button>`;}).join('');
+  const h=TABS.map(t=>{const b=tabBadge(t.id);return `<button type="button" role="tab" aria-selected="${curTab===t.id}" class="${curTab===t.id?'on':''}" data-ptab="${t.id}">${t.name}${b.n?`<i class="tdot${b.bad?' b':''}" title="이상 ${b.n}건"></i>`:''}</button>`;}).join('')+(curTab!=='all'?`<button type="button" class="tback" data-ptab="all" title="지금은 ${(TAB[curTab]||{}).name||''} 설비만 보입니다">${ic('home')}<span>전체 공장 보기</span></button>`:'');
   const el=$('#ptabs');if(el.dataset.h===h)return;   // 바뀔 때만 다시 그림 (누르는 중 클릭이 빠지지 않게)
   el.dataset.h=h;el.innerHTML=h;
   $$('[data-ptab]').forEach(b=>b.onclick=()=>setTab(b.dataset.ptab));
@@ -2580,7 +2582,7 @@ const _v=typeof THREE!=='undefined'?new THREE.Vector3():null;
 let TAGF=0,NOTAGS=false;   // NOTAGS: 설비·차량 이름표 숨김 (지도 오른쪽 이름표 버튼)
 /* 이름표 비킬 자리 후보: 원래 위치에서 가까운 순 (위아래 한 칸이 좌우 한 칸보다 가까움) */
 const TAG_CAND=(()=>{const c=[];for(let j=-5;j<=4;j++)for(let i=-2;i<=2;i++)c.push([i,j]);return c.sort((a,b)=>(Math.abs(a[1])+Math.abs(a[0])*1.3+(a[1]>0?.1:0))-(Math.abs(b[1])+Math.abs(b[0])*1.3+(b[1]>0?.1:0)));})();
-if(/[?&]debug\b/.test(location.search))window.B365DBG={get EQOBJ(){return EQOBJ;},get EQ(){return EQ;},get TAG(){return TAG;},get cam(){return cam;},get camera(){return camera;},get scene(){return scene;},homeView:()=>homeView(),get HAUL(){return HAUL;},get FLOWS(){return FLOWS;},get DHV(){return DHV;},get PORTV(){return PORTV;},flyTo:(x,z,d,th)=>flyTo(x,z,d,th)};   // 시험용 (주소에 ?debug 일 때만)
+if(/[?&]debug\b/.test(location.search))window.B365DBG={get EQOBJ(){return EQOBJ;},get EQ(){return EQ;},get TAG(){return TAG;},get cam(){return cam;},get camera(){return camera;},get FERR(){return FERR;},get TRUCKS(){return TRUCKS;},get scene(){return scene;},homeView:()=>homeView(),get HAUL(){return HAUL;},get FLOWS(){return FLOWS;},get DHV(){return DHV;},get PORTV(){return PORTV;},flyTo:(x,z,d,th)=>flyTo(x,z,d,th)};   // 시험용 (주소에 ?debug 일 때만)
 function placeTags(){
   const st=$('#stage');const w=st.clientWidth,h=st.clientHeight;
   if(BLAST.ph)QRY_DEF.forEach(d=>{const t=TAG['eq'+d.id],sm=t&&t.querySelector('small');if(sm&&sm.textContent!==BLAST.ph){sm.textContent=BLAST.ph;t._w=0;}});   // 발파 초읽기 글자를 먼저 바꾸고 이름표 자리 잡기
@@ -2638,17 +2640,26 @@ function initScene(){
   setupControls();buildTags();
 }
 let lastT=performance.now(),flowT=0;
+/* 프레임 안전장치 (2026-11-30): 한 부분(차량·발파·장면 효과·이름표)이 오류를 내도 카메라 이동과 그리기는 계속 — 오류는 처음 한 번 기록·알림 (데이터 창 ‘3D 화면 오류’) */
+const FERR={};
+function fsafe(tag,fn){try{fn();}catch(e){if(!FERR[tag]){FERR[tag]={msg:String(e&&e.message||e).slice(0,200),at:new Date(),where:String(e&&e.stack||'').split('\n').slice(1,3).map(x=>x.trim()).join(' ← ').slice(0,240)};
+  try{console.error('Blue365 3D 오류',tag,e);toast(`3D 화면의 ${tag} 부분에서 오류가 나 그 부분만 건너뜁니다 (데이터 창에 기록)`,'warn');}catch(x){}}}}
 function frame(now){
   requestAnimationFrame(frame);
   const dt=Math.min(.05,(now-lastT)/1000);lastT=now;
   if(!THREEOK)return;
-  blastUpdate();
-  TRUCKS.forEach(t=>{stepTruck(t,dt);t.g.visible=!t.gone&&truckInTab(t);});
+  fsafe('발파',blastUpdate);
+  TRUCKS.forEach(t=>fsafe('차량',()=>{stepTruck(t,dt);t.g.visible=!t.gone&&truckInTab(t);}));
   if(view!=='map')return;
   const k=REDUCED?1:1-Math.pow(.0015,dt);
   cam.tx+=(goal.tx-cam.tx)*k;cam.tz+=(goal.tz-cam.tz)*k;cam.dist+=(goal.dist-cam.dist)*k;cam.theta+=(goal.theta-cam.theta)*k;cam.phi+=(goal.phi-cam.phi)*k;
-  if(TABVIS_PEND&&((Math.abs(goal.dist-cam.dist)<goal.dist*.08&&Math.hypot(goal.tx-cam.tx,goal.tz-cam.tz)<goal.dist*.1)||performance.now()-TABVIS_PEND>3000))applyTabVis();   // 카메라 도착 → 다른 탭 설비 숨김
+  if(TABVIS_PEND&&((Math.abs(goal.dist-cam.dist)<goal.dist*.08&&Math.hypot(goal.tx-cam.tx,goal.tz-cam.tz)<goal.dist*.1)||performance.now()-TABVIS_PEND>3000))fsafe('탭 표시',()=>applyTabVis());   // 카메라 도착 → 다른 탭 설비 숨김
   applyCam();
+  fsafe('장면 효과',()=>frameFx(now,dt));
+  renderer.render(scene,camera);
+  fsafe('이름표',placeTags);
+}
+function frameFx(now,dt){   // 물질 흐름·야드·킬른·차량·선박 등 장면 움직임 (오류가 나도 카메라·그리기는 계속)
   FLOWS.forEach(f=>{if(!f.par.visible)return;const on=!f.on||f.on();f.parts.forEach(p=>{p.m.visible=on;if(!on)return;p.t=(p.t+dt*5/f.tot)%1;const q=along(f,p.t*f.tot);p.m.position.set(q.x,q.y+.5,q.z);});});   // f.on: 그 작업을 할 때만 물질이 흐름
   PB_DEF.forEach((d,i)=>{const o=PBOBJ[d.id];if(!o||!EQOBJ[d.id].visible)return;const e=E[d.id];
     if(e.mode==='stack'){o.st.position.x=-19+(REDUCED?0:9*Math.sin(now/7000+i));}else{o.rc.position.x=-8.5-(1-e.params.fill.v/100)*17;}});
@@ -2702,8 +2713,6 @@ function frame(now){
   }
   SMOKE.forEach(s=>{const u=s.userData;s.visible=EQOBJ[u.kid].visible&&!isStopped(E[u.kid]);u.t=(u.t+dt*u.v)%1;const t=u.t,k=u.k;s.position.set(u.x+t*6*k,u.y+t*14*k,u.z-t*3*k);s.scale.setScalar(1+t*3.4*k);s.material.opacity=(dark?.32:.45)*u.o*(1-t);});
   if(bracket&&!REDUCED)M.line.opacity=.65+.35*Math.sin(now/260);
-  renderer.render(scene,camera);
-  placeTags();
 }
 
 /* =========================================================
@@ -3944,12 +3953,13 @@ async function handleFiles(list){
 function statHTML(){
   const m=QMETA||{};
   let h=`<div class="stat"><div class="row"><span>지금 분석값</span>${m.source==='embedded'?'<span class="badge s-idle">내장 기본 데이터</span>':SERVER?'<span class="badge s-act">팀 공유 데이터</span>':'<span class="badge s-act">올린 파일 (이 PC)</span>'}</div>`;
-  h+=`<div class="row"><span>화면 버전</span><b class="num">2026-11-30 14:08</b></div>`;
+  h+=`<div class="row"><span>화면 버전</span><b class="num">2026-11-30 15:01</b></div>`;
   h+=`<div class="row"><span>파일</span><b>${esc(m.fileName||'-')}</b></div><div class="row"><span>기간</span><b>${QD&&QD.from?QD.from+' ~ '+QD.to:'-'}</b></div>`;
   {const ids=['K3','K4','K5','K6','K7','RM3','RM4','RM5','RM51','RM6','RM7'].filter(id=>E[id]&&((CFG.down||[]).some(x=>x.k===id)||QAUTO.some(a=>a.k===id)));
    if(ids.length)h+=`<div class="row"><span>가동 판단</span><b style="white-space:normal;text-align:right">${ids.map(id=>`${esc(E[id].name)} ${runWhy(id)}`).join('<br>')}</b></div>`;}
   if(QD&&!qmsFresh())h+=`<div class="row"><span>집계 버전</span><b style="color:var(--warn);white-space:normal;text-align:right">예전 화면에서 집계한 데이터입니다 — 재가동 자동 판단이 빠져 있어 정지로 보일 수 있습니다. 화면을 새로고침(Ctrl+F5)한 뒤 같은 QMS 파일을 다시 올려 주세요.</b></div>`;
   const mm=SERVER&&SERVER.mms;if(mm&&mm.on)h+=`<div class="row"><span>MMS 연결</span><b>${mm.ok===false?'<span style="color:var(--bad)">'+esc(mm.err||'오류')+'</span>':mm.ok?'정상':'첫 연결 대기'} · ${mm.every}초마다${mm.last?' · 확인 '+esc(mm.last.slice(5,16).replace('T',' ')):''}${mm.ok?` · 매칭 항목 ${mm.items}개 (태그 ${mm.got}/${mm.tags})`:''}${mm.skip?` · 값 없음 ${mm.skip}개`:''}</b></div>`;
+  {const fe=Object.entries(FERR);if(fe.length)h+=`<div class="row"><span>3D 화면 오류</span><b style="white-space:normal;text-align:right;color:var(--warn)">${fe.map(([t,x])=>`${esc(t)}: ${esc(x.msg)} (${hhmm(x.at)})<br><small style="color:var(--fg3);font-weight:400">${esc(x.where)}</small>`).join('<br>')}</b></div>`;}
   {const yw=SERVER&&SERVER.yardWatch;if(SERVER)h+=`<div class="row"><span>원료 야드 자동 읽기</span><b>${!yw||!yw.on?'<span style="color:var(--fg3)">꺼짐 — 서버실행.bat에 --yard-watch auto</span>':`${esc(String(yw.folder||'').split(/[\\/]/).pop())} · ${yw.every}초마다${yw.last?' · 확인 '+esc(yw.last.slice(5).replace('T',' ')):''} · ${yw.ok===false?'<span style="color:var(--bad)">'+esc(yw.err||'오류')+'</span>':yw.ok?'정상':'첫 확인 대기'}${yw.got?' · 마지막 반영 '+esc(yw.got.slice(5).replace('T',' ')):' · 아직 반영 없음'}`}${YARD?' · 최근 값 '+yardSrc(YARD):''}</b></div>`;}   // 원료 야드 폴더 연결 상태
   const ml=SERVER&&SERVER.sokboWatch;if(ml&&ml.on)h+=`<div class="row"><span>출하속보 자동 읽기</span><b>${esc(ml.folder||'')} · ${ml.every?ml.every+'초마다':''}${ml.last?' · 확인 '+esc(ml.last.slice(5).replace('T',' ')):''} · ${ml.ok===false?'<span style="color:var(--bad)">'+esc(ml.err||'오류')+'</span>':ml.ok?'정상':'첫 확인 대기'}${ml.got?' · 마지막 수신 '+esc(ml.got.slice(5).replace('T',' ')):''}</b></div>`;
   h+=`<div class="row"><span>출하속보</span><b>${SOK?esc(SOK.date)+' 실적'+(SOK.made&&SOK.made!==SOK.date?` (${esc(SOK.made.slice(5).replace('-','/'))} 발행)`:''):'-'}${SOK?` · ${SOKMETA.source==='embedded'?'내장 예시':SOKMETA.uploadedBy?esc(SOKMETA.uploadedBy):SERVER?'팀 공유':'이 PC'}`:''}</b></div>`;
@@ -4092,7 +4102,7 @@ function wallCycleStart(){
   void pg.offsetWidth;pg.style.setProperty('--cyc',WALL.cyc+'s');pg.classList.add('run');
   WALL.timer=setTimeout(()=>{
     // 누가 화면을 만지는 중(1분)이거나 데이터 창이 열려 있으면 넘기지 않고 다시 셈
-    if(Date.now()>=WALL.pauseUntil&&$('#dataModal').hidden&&$('#cfgModal').hidden&&view==='map'){const ids=TABS.map(t=>t.id);select(null);setTab(ids[(ids.indexOf(curTab)+1)%ids.length]);}
+    if(Date.now()>=WALL.pauseUntil&&$('#dataModal').hidden&&$('#cfgModal').hidden&&view==='map'){const ids=TABS.map(t=>t.id);select(null);setTab(ids[(ids.indexOf(curTab)+1)%ids.length],{temp:true});}
     wallCycleStart();},WALL.cyc*1000);
 }
 function wallIdle(){const app=$('#app');app.classList.remove('idle');clearTimeout(WALL.idleT);if(WALL.on)WALL.idleT=setTimeout(()=>app.classList.add('idle'),5000);}
@@ -4131,7 +4141,7 @@ function setupWall(){
   if(start&&!isMobile())setWall(true);
 }
 /* 새 화면 버전 자동 반영: 서버의 화면 파일이 바뀌면 스스로 다시 엽니다 (상황판은 새로고침할 사람이 없으므로) */
-const BUILD='2026-11-30 14:08';
+const BUILD='2026-11-30 15:01';
 function checkPageVersion(s){
   if(!s||!s.page||BUILD.indexOf('B365_BUILD')>=0||s.page===BUILD)return;
   let tried=null;try{tried=sessionStorage.getItem('b365-reload');}catch(e){}
