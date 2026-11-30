@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 </head>
 <body>
-<meta name="b365-build" content="2026-11-30 13:21">
+<meta name="b365-build" content="2026-11-30 13:31">
 <title>Blue365 공정 지도</title>
 <style>
 /* 레이아웃: 왼쪽 세로 메뉴 + 상단 바 + 전체 화면 3D 공정 지도 위에 흰 카드 오버레이 (Blue365 UI) */
@@ -425,6 +425,12 @@ table.ks td.r,table.ks th.r{text-align:right}
 .aiin textarea{flex:1;resize:vertical;min-height:52px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;font:inherit;font-size:14px;background:var(--card);color:var(--fg)}
 .aiin .btn{height:44px}
 #aiSug{display:flex;gap:6px;flex-wrap:wrap}
+.aihd{display:flex;gap:4px;align-items:center}
+.aichip{border:0;background:var(--accent-soft);color:var(--accent);border-radius:999px;padding:5px 10px;font:inherit;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;max-width:46vw;overflow:hidden;text-overflow:ellipsis}
+.aicfg{background:var(--bg);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:10px;max-height:46vh;overflow:auto;animation:fin .2s var(--ease)}
+.aicfg .aicfgh{display:flex;justify-content:space-between;align-items:center}
+.aicfg .aieng{background:var(--card)}
+.aicfg>.row{display:flex;gap:8px;align-items:center;font-size:12.5px;color:var(--fg2)}
 .aiact{display:flex;flex-direction:column;gap:8px}
 .aiact:empty{display:none}
 .aiact .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12.5px;color:var(--fg2)}
@@ -601,7 +607,7 @@ table.ks td.r,table.ks th.r{text-align:right}
     <div id="areaNav" style="max-height:300px"></div>
     <div class="grp" id="kilnGrp"><span>킬른 호기</span><button type="button" id="kilnToggle" aria-label="킬른 호기 접기" aria-expanded="true"><span data-ic="chevD"></span></button></div>
     <div id="kilnNav" style="max-height:300px;display:flex;flex-direction:column;gap:2px;overflow:hidden;transition:max-height .3s var(--ease)"></div>
-    <div class="side-foot"><div class="ver" id="verTxt" title="화면 파일 버전 (만든 시각)">버전 2026-11-30 13:21</div><button class="nav" type="button" id="collapseBtn" aria-label="메뉴 접기"><span data-ic="chevsL"></span><span>메뉴 접기</span></button></div>
+    <div class="side-foot"><div class="ver" id="verTxt" title="화면 파일 버전 (만든 시각)">버전 2026-11-30 13:31</div><button class="nav" type="button" id="collapseBtn" aria-label="메뉴 접기"><span data-ic="chevsL"></span><span>메뉴 접기</span></button></div>
   </aside>
 
   <div class="main">
@@ -696,9 +702,11 @@ table.ks td.r,table.ks th.r{text-align:right}
 <div class="modal" id="aiModal" hidden>
   <div class="mbox aibox" role="dialog" aria-modal="true" aria-labelledby="aiTitle">
     <div class="sheet-handle"></div>
-    <div class="mh"><div><div class="eyebrow">AI 질의 · 시범 운영</div><h2 id="aiTitle">공정·품질 질문하기</h2></div><button class="icon-btn" type="button" id="aiClose" aria-label="닫기"><span data-ic="x"></span></button></div>
-    <div class="aieng" id="aiEng"></div>
-    <div class="aiact" id="aiAct"></div>
+    <div class="mh"><div><div class="eyebrow">공정·품질 질문 · 시범</div><h2 id="aiTitle">AI 질의</h2></div><div class="aihd"><button type="button" class="aichip" id="aiMode" aria-label="답하는 방식 (설정 열기)"></button><button class="icon-btn" type="button" id="aiCfgBtn" aria-label="채팅 설정" aria-expanded="false" data-tip="채팅 설정"><span data-ic="gear"></span></button><button class="icon-btn" type="button" id="aiClose" aria-label="닫기"><span data-ic="x"></span></button></div></div>
+    <div class="aicfg" id="aiCfg" hidden><div class="aicfgh"><b>채팅 설정</b><button type="button" class="btn ghost" id="aiCfgDone">닫기</button></div>
+      <div class="aieng" id="aiEng"></div>
+      <div class="aiact" id="aiAct"></div>
+      <div class="row"><span>대화 기록</span><button type="button" class="btn ghost" id="aiClear">대화 지우기</button></div></div>
     <div class="ailog" id="aiLog" aria-live="polite"></div>
     <div class="chips" id="aiSug"></div>
     <div class="aiin"><textarea id="aiQ" rows="2" maxlength="2000" placeholder="예: 7호 f-CaO가 높은 원인과 조치를 알려줘"></textarea><button class="btn" type="button" id="aiSend"><span data-ic="send"></span><span>보내기</span></button></div>
@@ -3136,10 +3144,10 @@ async function aiCopy(text){
 }
 async function aiAsk(q){
   q=String(q||'').trim();if(!q||AI.busy)return;
-  const eng=aiEngine();aiAdd('q',esc(q));$('#aiQ').value='';
+  const eng=aiEngine();aiAdd('q',esc(q));$('#aiQ').value='';aiSugRender();
   if(eng==='copy'){const ok=await aiCopy(aiPrompt(q));
     const T=AI_TG[AI.target]||AI_TG.gemini;
-    const d=aiAdd('a',ok?`질문과 현재 데이터를 <b>복사했습니다</b>. ${T.paste()}에 붙여넣기(Ctrl+V) 하세요.<small>${T.n} · 본인 계정 사용량 · 데이터 약 ${nf(aiCtxNow().length/1000,0)}천 자</small>`:'복사하지 못했습니다. 브라우저의 클립보드 권한을 확인하세요.');
+    const d=aiAdd('a',ok?`<b>복사했습니다.</b> ${T.paste()}에 붙여넣기(Ctrl+V) 하세요.`:'복사하지 못했습니다. 브라우저의 클립보드 권한을 확인하세요.');
     if(ok){const b=document.createElement('button');b.className='btn ghost';b.type='button';b.style.marginTop='8px';b.innerHTML=`${ic('spark')}<span>${AI.target==='gemini'?(AI.gem?'Gem 열기':'Gemini 열기'):'Claude 열기'}</span>`;b.onclick=()=>window.open(T.url(),'_blank','noopener');d.appendChild(b);}
     return;}
   AI.busy=true;$('#aiSend').disabled=true;const d=aiAdd('a busy',eng==='server'?'분석 중… (보통 20초~1분)':'답을 쓰는 중…');const t0=Date.now();
@@ -3160,13 +3168,16 @@ async function aiAsk(q){
     aiEngRender();}
   finally{AI.busy=false;$('#aiSend').disabled=false;}
 }
-function aiEngRender(){$('#aiEng').innerHTML=aiEngTxt();aiActRender();$('#aiSend').lastElementChild.textContent=aiEngine()==='copy'?'복사하기':'보내기';}
-const AI_SUG=['지금 가장 먼저 조치할 품질 문제는?','7호 킬른 f-CaO 원인과 조치를 5개 축으로 정리해줘','이번 달 1종 출하 강도를 KS 기준과 비교해줘','원료 야드 전환이 클링커 품질에 줄 영향은?','경영진 보고용 3줄 요약을 써줘'];
+function aiModeTxt(){const e=aiEngine();if(e==='server')return '관리자 AI';if(e==='sample')return '내 Claude'+(AI.ext?' · 팀 서버 데이터':'');const T=AI_TG[AI.target]||AI_TG.gemini;return T.n.replace(' (회사)','')+(AI.target==='gemini'&&AI.gem?' Gem':'')+' · 복사';}
+function aiCfgOpen(on){const c=$('#aiCfg');c.hidden=!on;$('#aiCfgBtn').setAttribute('aria-expanded',on?'true':'false');}
+function aiEngRender(){$('#aiEng').innerHTML=aiEngTxt();aiActRender();$('#aiMode').textContent=aiModeTxt();$('#aiSend').lastElementChild.textContent=aiEngine()==='copy'?'복사하기':'보내기';}
+const AI_SUG=['지금 가장 먼저 조치할 품질 문제는?','이번 달 1종 출하 강도를 KS 기준과 비교해줘','경영진 보고용 3줄 요약을 써줘'];
+const aiSugRender=()=>{const on=!$('#aiLog .m.q');$('#aiSug').innerHTML=on?AI_SUG.map(x=>`<button type="button">${esc(x)}</button>`).join(''):'';$$('#aiSug button').forEach(b=>b.onclick=()=>{$('#aiQ').value=b.textContent;$('#aiQ').focus();});};
 async function openAI(q,auto){
   const m=$('#aiModal');if(m.hidden){AI.last=document.activeElement;m.hidden=false;}
   await aiProbe();aiEngRender();
-  $('#aiSug').innerHTML=AI_SUG.map(x=>`<button type="button">${esc(x)}</button>`).join('');$$('#aiSug button').forEach(b=>b.onclick=()=>{$('#aiQ').value=b.textContent;$('#aiQ').focus();});
-  if(!$('#aiLog').children.length)aiAdd('a','공장 데이터(QMS·MMS·원료 야드·출하속보·알람)를 바탕으로 답합니다. 수치는 <b>사실</b>, 데이터에 없는 판단은 <b>추정·경험칙</b>으로 구분해 답하도록 했습니다. 실행 전 현장 확인이 필요합니다.');
+  if(!$('#aiLog').children.length)aiAdd('a','공장 데이터로 답합니다. 수치는 <b>사실</b>, 판단은 <b>추정·경험칙</b>으로 구분합니다.');
+  aiSugRender();
   if(q){$('#aiQ').value=q;if(auto&&aiEngine()!=='copy')aiAsk(q);}
   setTimeout(()=>$('#aiQ').focus(),30);
 }
@@ -3179,6 +3190,8 @@ function aiSolButtons(){
 }
 function setupAI(){
   $('#aiBtn').onclick=$('#aiFab').onclick=()=>openAI();$('#aiClose').onclick=closeAI;
+  $('#aiCfgBtn').onclick=()=>aiCfgOpen($('#aiCfg').hidden);$('#aiMode').onclick=()=>aiCfgOpen(true);$('#aiCfgDone').onclick=()=>aiCfgOpen(false);
+  $('#aiClear').onclick=()=>{AI.hist=[];$('#aiLog').innerHTML='';aiAdd('a','대화를 지웠습니다.');aiSugRender();};
   $('#aiModal').addEventListener('click',e=>{if(e.target.id==='aiModal')closeAI();});
   addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#aiModal').hidden)closeAI();});
   $('#aiSend').onclick=()=>aiAsk($('#aiQ').value);
@@ -3924,7 +3937,7 @@ async function handleFiles(list){
 function statHTML(){
   const m=QMETA||{};
   let h=`<div class="stat"><div class="row"><span>지금 분석값</span>${m.source==='embedded'?'<span class="badge s-idle">내장 기본 데이터</span>':SERVER?'<span class="badge s-act">팀 공유 데이터</span>':'<span class="badge s-act">올린 파일 (이 PC)</span>'}</div>`;
-  h+=`<div class="row"><span>화면 버전</span><b class="num">2026-11-30 13:21</b></div>`;
+  h+=`<div class="row"><span>화면 버전</span><b class="num">2026-11-30 13:31</b></div>`;
   h+=`<div class="row"><span>파일</span><b>${esc(m.fileName||'-')}</b></div><div class="row"><span>기간</span><b>${QD&&QD.from?QD.from+' ~ '+QD.to:'-'}</b></div>`;
   {const ids=['K3','K4','K5','K6','K7','RM3','RM4','RM5','RM51','RM6','RM7'].filter(id=>E[id]&&((CFG.down||[]).some(x=>x.k===id)||QAUTO.some(a=>a.k===id)));
    if(ids.length)h+=`<div class="row"><span>가동 판단</span><b style="white-space:normal;text-align:right">${ids.map(id=>`${esc(E[id].name)} ${runWhy(id)}`).join('<br>')}</b></div>`;}
@@ -4111,7 +4124,7 @@ function setupWall(){
   if(start&&!isMobile())setWall(true);
 }
 /* 새 화면 버전 자동 반영: 서버의 화면 파일이 바뀌면 스스로 다시 엽니다 (상황판은 새로고침할 사람이 없으므로) */
-const BUILD='2026-11-30 13:21';
+const BUILD='2026-11-30 13:31';
 function checkPageVersion(s){
   if(!s||!s.page||BUILD.indexOf('B365_BUILD')>=0||s.page===BUILD)return;
   let tried=null;try{tried=sessionStorage.getItem('b365-reload');}catch(e){}
