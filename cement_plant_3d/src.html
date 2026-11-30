@@ -2353,6 +2353,10 @@ const AI_RULES=`당신은 삼척 시멘트 공장의 공정·품질 전문가입
 (4) KS 기준 중 ok=false는 원문 대조 전 추정 기준이라 '미달'로 단정하지 않습니다. (5) '가상'으로 표시된 값은 근거로 쓰지 않습니다. (6) 설비 조작은 직접 지시하지 않고 담당자 확인이 필요한 권고로 씁니다.
 (7) 한국어로, 경영진도 이해하게 결론을 먼저 쓰고 표는 간결하게 씁니다.`;
 const AI={eng:null,sample:null,hist:[],busy:false,probed:false,ext:null};
+/* 복사 방식의 붙여넣을 AI: 회사 기업형 Gemini(기본, 2026-11-30 현장 요청) 또는 Claude. Gem 주소는 이 PC에 기억 */
+const lsGet=(k,d)=>{try{return localStorage.getItem(k)||d;}catch(e){return d;}},lsSet=(k,v)=>{try{if(v)localStorage.setItem(k,v);else localStorage.removeItem(k);}catch(e){}};
+AI.target=lsGet('b365-ai-target','gemini');AI.gem=lsGet('b365-ai-gem','');
+const AI_TG={gemini:{n:'Gemini (회사)',url:()=>AI.gem||'https://gemini.google.com/app',paste:()=>AI.gem?'Gem 대화창':'Gemini 새 대화'},claude:{n:'Claude',url:()=>'https://claude.ai/new',paste:()=>'claude.ai 새 대화'}};
 const CTX_TAG='BLUE365-DATA v1\n';   // 팀 서버 화면 → claude.ai 화면으로 옮기는 데이터 묶음 표시
 const aiCtxNow=()=>AI.ext?AI.ext.json:aiContext();
 function aiActRender(){
@@ -2365,7 +2369,12 @@ function aiActRender(){
     if(on)on.onclick=async()=>{let t='';try{t=await navigator.clipboard.readText();}catch(e){}
       if(!aiExtApply(t)){$('#aiPasteBox').hidden=false;$('#aiPaste').focus();}};
     const ok=$('#aiPasteOk');if(ok){ok.onclick=()=>{if(!aiExtApply($('#aiPaste').value))toast('Blue365 데이터가 아닙니다. 팀 서버 화면의 ‘데이터만 복사’로 복사한 내용을 붙여넣어 주세요','warn');};$('#aiPasteNo').onclick=()=>{$('#aiPasteBox').hidden=true;};}
-  }else el.innerHTML=`<div class="row"><span>claude.ai의 Blue365 화면(내 Claude로 답하기)에서 이 데이터로 물으려면</span><button type="button" class="btn ghost" id="aiCtxCopy">${ic('copy')}<span>데이터만 복사</span></button></div>`;
+  }else{el.innerHTML=`<div class="row"><span>붙여넣을 AI</span><span class="seg" role="group" aria-label="붙여넣을 AI">${Object.entries(AI_TG).map(([k,t])=>`<button type="button" data-aitg="${k}" class="${AI.target===k?'on':''}">${t.n}</button>`).join('')}</span></div>`
+      +(AI.target==='gemini'?`<div class="row"><input id="aiGem" type="url" placeholder="Gem 주소 (선택) — https://gemini.google.com/gem/…" value="${esc(AI.gem)}" style="flex:1;min-width:200px;border:1px solid var(--line);border-radius:10px;padding:7px 10px;font:inherit;font-size:12.5px;background:var(--card);color:var(--fg)"><button type="button" class="btn ghost" id="aiGemSave">저장</button><button type="button" class="btn ghost" id="aiRuleCopy">${ic('copy')}<span>Gem 지침 복사</span></button></div>`:'')
+      +`<div class="row"><span>질문 없이 데이터만 붙여넣으려면 (Gem 대화·claude.ai Blue365 화면용)</span><button type="button" class="btn ghost" id="aiCtxCopy">${ic('copy')}<span>데이터만 복사</span></button></div>`;
+    $$('[data-aitg]').forEach(b=>b.onclick=()=>{AI.target=b.dataset.aitg;lsSet('b365-ai-target',AI.target);aiEngRender();aiSolButtons();});
+    const gs=$('#aiGemSave');if(gs)gs.onclick=()=>{const v=$('#aiGem').value.trim();if(v&&!/^https:\/\/gemini\.google\.com\//.test(v)){toast('Gem 주소는 https://gemini.google.com/ 으로 시작해야 합니다','warn');return;}AI.gem=v;lsSet('b365-ai-gem',v);aiEngRender();toast(v?'Gem 주소를 저장했습니다 (이 PC)':'Gem 주소를 지웠습니다','ok');};
+    const rc=$('#aiRuleCopy');if(rc)rc.onclick=async()=>{const ok=await aiCopy(AI_RULES+'\n\n사용자가 붙여넣는 <현재 데이터>(Blue365 공장 데이터, JSON)와 이 Gem의 지식 파일(사내 문서)을 근거로 답합니다.');toast(ok?'Gem 지침을 복사했습니다. Gemini → Gem 만들기 → 지침 칸에 붙여넣으세요':'복사하지 못했습니다',ok?'ok':'warn');};}
   const cc=$('#aiCtxCopy');if(cc)cc.onclick=async()=>{const ok=await aiCopy(CTX_TAG+aiContext());toast(ok?'현재 데이터를 복사했습니다. claude.ai의 Blue365 화면 → AI 질의 → ‘팀 서버 데이터 붙여넣기’':'복사하지 못했습니다',ok?'ok':'warn');};
 }
 function aiExtApply(t){
@@ -2411,7 +2420,8 @@ function aiEngTxt(){
   const e=aiEngine(),a=SERVER&&SERVER.ai;
   if(e==='server')return `<b>관리자 AI</b> · 서버의 Claude API (${esc(a.model||'')}) · 사내 문서 ${a.docs||0}개 + 현재 화면 데이터로 답합니다. 이번 달 사용 $${a.used}${a.cap?` / 한도 $${a.cap}`:''} (관리자 API 키로 과금)`;
   if(e==='sample')return `<b>내 Claude로 답하기</b> · 이 화면을 보는 사람 본인의 Claude 사용량으로 답합니다(추가 비용 없음). 처음 한 번 허용을 묻습니다. ${AI.ext?'<b>붙여넣은 팀 서버 데이터</b>':'이 화면의 데이터(내장·직접 올린 파일)'}를 함께 보냅니다.`;
-  return '<b>복사해서 내 Claude에 묻기</b> · 질문과 현재 화면 데이터를 복사합니다. claude.ai 새 대화에 붙여넣으면 <b>본인 Claude 사용량</b>으로 답합니다(추가 비용 없음). 데이터가 외부 AI로 나가니 사내 보안 기준을 지켜 주세요.';
+  const T=AI_TG[AI.target]||AI_TG.gemini;
+  return `<b>복사해서 ${T.n}에 묻기</b> · 질문과 현재 화면 데이터를 복사합니다. ${T.paste()}에 붙여넣으면 <b>본인 계정</b>으로 답합니다(추가 비용 없음). ${AI.target==='gemini'?'회사 계정(기업형 Gemini)으로 로그인한 상태에서 쓰세요.':'데이터가 외부 AI로 나가니 사내 보안 기준을 지켜 주세요.'}`;
 }
 function mdLite(t){
   const L=esc(t).split('\n'),out=[];let i=0;
@@ -2437,8 +2447,9 @@ async function aiAsk(q){
   q=String(q||'').trim();if(!q||AI.busy)return;
   const eng=aiEngine();aiAdd('q',esc(q));$('#aiQ').value='';
   if(eng==='copy'){const ok=await aiCopy(aiPrompt(q));
-    const d=aiAdd('a',ok?`질문과 현재 데이터를 <b>복사했습니다</b>. claude.ai 새 대화에 붙여넣기(Ctrl+V) 하세요.<small>본인 Claude 사용량으로 답합니다 · 데이터 약 ${nf(aiCtxNow().length/1000,0)}천 자</small>`:'복사하지 못했습니다. 브라우저의 클립보드 권한을 확인하세요.');
-    if(ok){const b=document.createElement('button');b.className='btn ghost';b.type='button';b.style.marginTop='8px';b.innerHTML=`${ic('copy')}<span>Claude 열기</span>`;b.onclick=()=>window.open('https://claude.ai/new','_blank','noopener');d.appendChild(b);}
+    const T=AI_TG[AI.target]||AI_TG.gemini;
+    const d=aiAdd('a',ok?`질문과 현재 데이터를 <b>복사했습니다</b>. ${T.paste()}에 붙여넣기(Ctrl+V) 하세요.<small>${T.n} · 본인 계정 사용량 · 데이터 약 ${nf(aiCtxNow().length/1000,0)}천 자</small>`:'복사하지 못했습니다. 브라우저의 클립보드 권한을 확인하세요.');
+    if(ok){const b=document.createElement('button');b.className='btn ghost';b.type='button';b.style.marginTop='8px';b.innerHTML=`${ic('spark')}<span>${AI.target==='gemini'?(AI.gem?'Gem 열기':'Gemini 열기'):'Claude 열기'}</span>`;b.onclick=()=>window.open(T.url(),'_blank','noopener');d.appendChild(b);}
     return;}
   AI.busy=true;$('#aiSend').disabled=true;const d=aiAdd('a busy',eng==='server'?'분석 중… (보통 20초~1분)':'답을 쓰는 중…');const t0=Date.now();
   try{
@@ -2472,7 +2483,7 @@ function closeAI(){$('#aiModal').hidden=true;AI.last&&AI.last.focus&&AI.last.foc
 function aiSolButtons(){
   const D=diagnose(),eng=aiEngine();
   $$('[data-ai-issue]').forEach(el=>{const d=D[+el.dataset.aiIssue];if(!d)return;
-    el.innerHTML=`<button type="button" class="btn ghost">${ic('spark')}<span>${eng==='copy'?'AI에 물어보기 (복사)':'AI 심층 분석'}</span></button>`;
+    el.innerHTML=`<button type="button" class="btn ghost">${ic('spark')}<span>${eng==='copy'?`${(AI_TG[AI.target]||AI_TG.gemini).n.replace(' (회사)','')}에 물어보기 (복사)`:'AI 심층 분석'}</span></button>`;
     el.firstChild.onclick=()=>openAI(`다음 현상을 데이터로 심층 분석해 주세요: "${d.title}" (${d.area}, ${d.sub}). 규칙 기반 1차 진단의 원인 후보: ${d.causes.map(c=>c.ax+' '+c.t).join(' / ')}. 원인 순위를 데이터로 다시 판단하고, 확인 방법·단기 조치·근본 대책을 구체적으로(담당·시기 포함) 제시하고, 경영진 보고용 한 줄 결론도 써 주세요.`,true);});
 }
 function setupAI(){

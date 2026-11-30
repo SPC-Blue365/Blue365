@@ -126,6 +126,9 @@ MMS(Manufacturing Monitor) 웹의 로그인(`/user/login`)과 값 조회(`/monit
 - 사내 문서: `data/ai_docs` 폴더에 .md·.txt·.csv(최대 40만 자)·.pdf(합계 8MB) — 관리기준표·SOP·설비 매뉴얼 요약·과거 이상 보고서. **외부(Anthropic API)로 전송**되니 사내 보안 기준상 보내도 되는 문서만.
 - 경영진 요약 11번 카드의 현상마다 ‘AI 심층 분석’ 버튼(복사 방식이면 ‘AI에 물어보기’).
 - **운영 방식 (2026-11-27 결정): 무료 방식으로 시범 운영** — ‘내 Claude로 답하기’(claude.ai 화면)와 ‘복사해서 묻기’(팀원). 관리자 AI(API)는 AI설정.bat 을 실행하지 않으면 꺼져 있고 요금도 없습니다.
+- **회사 기업형 Gemini 연결 (2026-11-30)**: 복사 방식의 ‘붙여넣을 AI’ 기본값 = Gemini (회사), Claude 로 바꿀 수 있음(이 PC에 기억). 복사 후 ‘Gemini 열기’(또는 저장한 Gem 주소로 ‘Gem 열기’).
+  - 추천: Gemini 에서 Gem ‘Blue365 품질 AI’를 만들고 ‘Gem 지침 복사’ 내용을 지침에, 사내 문서(관리기준·SOP 등, 최대 10개·각 100MB)를 지식 파일로 넣은 뒤 팀에 공유 → 각자 AI 질의 창에 Gem 주소 저장.
+  - Gem 공유 가능 여부·범위는 Workspace 관리자 설정에 따름. 기업형(Workspace) Gemini 는 Google 안내상 프롬프트를 도메인 밖 모델 학습에 쓰지 않음(허락 없이).
 - **팀 서버 데이터 → claude.ai 화면으로 옮기기**: 팀 서버 화면 AI 질의 → ‘데이터만 복사’ → claude.ai 의 Blue365 화면 AI 질의 → ‘팀 서버 데이터 붙여넣기’(클립보드를 못 읽으면 붙여넣기 칸이 열림). 이후 답은 그 실시간 데이터 기준이며 ‘이 화면 데이터로 되돌리기’로 해제.
 - 한 사람의 Claude 구독(Pro/Max) 로그인으로 서버에서 여러 사람에게 답하는 방식은 쓰지 않습니다 — Anthropic 안내: “Anthropic does not allow third party developers to offer claude.ai login or rate limits for their products” (code.claude.com/docs/en/agent-sdk/overview).
 
