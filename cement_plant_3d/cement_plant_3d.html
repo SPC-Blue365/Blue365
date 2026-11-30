@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 </head>
 <body>
-<meta name="b365-build" content="2026-11-30 13:31">
+<meta name="b365-build" content="2026-11-30 13:51">
 <title>Blue365 공정 지도</title>
 <style>
 /* 레이아웃: 왼쪽 세로 메뉴 + 상단 바 + 전체 화면 3D 공정 지도 위에 흰 카드 오버레이 (Blue365 UI) */
@@ -437,8 +437,7 @@ table.ks td.r,table.ks th.r{text-align:right}
 .aiact textarea{width:100%;min-height:70px;border:1px dashed var(--accent);border-radius:12px;padding:8px 10px;font:inherit;font-size:12px;background:var(--card);color:var(--fg)}
 #aiSug button{border:1px solid var(--line);background:var(--card);color:var(--fg2);border-radius:999px;padding:5px 10px;font-size:12px;cursor:pointer}
 #aiSug button:hover{border-color:var(--accent);color:var(--accent)}
-.aifab{display:none}
-@media (max-width:720px){#aiBtn{display:none}.aifab{display:flex;position:fixed;right:16px;bottom:calc(76px + env(safe-area-inset-bottom,0px));z-index:60;width:52px;height:52px;border-radius:50%;border:0;background:var(--accent);color:var(--on-accent);align-items:center;justify-content:center;box-shadow:var(--shadow);cursor:pointer}.aifab .ic{width:24px;height:24px}}
+@media (max-width:720px){#aiBtn{display:none}}
 .sol details{background:var(--card);border-radius:14px;padding:12px 14px}
 .sol summary{cursor:pointer;display:flex;gap:10px;align-items:flex-start;list-style:none}
 .sol summary::-webkit-details-marker{display:none}
@@ -607,7 +606,7 @@ table.ks td.r,table.ks th.r{text-align:right}
     <div id="areaNav" style="max-height:300px"></div>
     <div class="grp" id="kilnGrp"><span>킬른 호기</span><button type="button" id="kilnToggle" aria-label="킬른 호기 접기" aria-expanded="true"><span data-ic="chevD"></span></button></div>
     <div id="kilnNav" style="max-height:300px;display:flex;flex-direction:column;gap:2px;overflow:hidden;transition:max-height .3s var(--ease)"></div>
-    <div class="side-foot"><div class="ver" id="verTxt" title="화면 파일 버전 (만든 시각)">버전 2026-11-30 13:31</div><button class="nav" type="button" id="collapseBtn" aria-label="메뉴 접기"><span data-ic="chevsL"></span><span>메뉴 접기</span></button></div>
+    <div class="side-foot"><div class="ver" id="verTxt" title="화면 파일 버전 (만든 시각)">버전 2026-11-30 13:51</div><button class="nav" type="button" id="collapseBtn" aria-label="메뉴 접기"><span data-ic="chevsL"></span><span>메뉴 접기</span></button></div>
   </aside>
 
   <div class="main">
@@ -696,9 +695,9 @@ table.ks td.r,table.ks th.r{text-align:right}
     <a href="#map" data-view="map"><span data-ic="map"></span>공정 지도</a>
     <a href="#report" data-view="report"><span data-ic="chart"></span>경영진 요약</a>
     <a href="#alarms" data-view="alarms"><span data-ic="alert"></span>알람<em class="nb" data-alarm-badge>0</em></a>
+    <a href="#" id="aiTab" role="button" aria-label="AI 질의 (시범)"><span data-ic="spark"></span>AI 질의</a>
   </nav>
 </div>
-<button class="aifab" type="button" id="aiFab" aria-label="AI 질의 (시범)"><span data-ic="spark"></span></button>
 <div class="modal" id="aiModal" hidden>
   <div class="mbox aibox" role="dialog" aria-modal="true" aria-labelledby="aiTitle">
     <div class="sheet-handle"></div>
@@ -2971,6 +2970,7 @@ function ksEval(prod,r=perRange()){
    수치는 QMS·재고현황 실측(사실). 원인 순위는 데이터로 매긴 추정, 대책 문구는 시멘트 공정 일반 경험칙 — 화면에 그대로 구분 표시
    ========================================================= */
 const DG_T={f:'사실',e:'추정',x:'경험칙'};
+const SOL_OPEN={};let SOL_D=[];   // 해결방안 카드 펼침 상태(사용자가 바꾼 것) · 마지막 진단 — 경영진 요약은 2초마다 다시 그려짐
 const sdOf=a=>{if(a.length<2)return null;const m=a.reduce((p,c)=>p+c,0)/a.length;return Math.sqrt(a.reduce((p,c)=>p+(c-m)**2,0)/(a.length-1));};
 const avgOf=a=>a.length?a.reduce((p,c)=>p+c,0)/a.length:null;
 function diagnose(){
@@ -2987,12 +2987,12 @@ function diagnose(){
       c.push({ax:'공정',w:2,t:'소성 부족 — 소성대 온도·킬른 입구 O₂·연료량 저하 여부 (MMS 실측으로 확인)',g:'e'});
       c.push({ax:'설비',w:1,t:'버너 화염 형상·쿨러 이상·피더 변동',g:'e'});
       c.push({ax:'시험오차',w:hi<25?1.2:.5,t:'시료 채취 위치·냉각, f-CaO 분석(에틸렌글리콜법 등) 재현성',g:'e'});
-      out.push({sev:a>FCAO_LIM[1]?'bad':'warn',area:`${e.kiln}호 킬른`,title:`${e.kiln}호 f-CaO 평균 ${num(a,2)}% · 상한(${FCAO_LIM[1]}%) 초과 ${num(hi,0)}%`,
+      out.push({k:'fh'+e.id,sev:a>FCAO_LIM[1]?'bad':'warn',area:`${e.kiln}호 킬른`,title:`${e.kiln}호 f-CaO 평균 ${num(a,2)}% · 상한(${FCAO_LIM[1]}%) 초과 ${num(hi,0)}%`,
         sub:`${winLabel()} 시료 ${v.length}건 · 관리기준 ${fcaoTxt()} · C₃S ${num(C3)}%`,causes:c.sort((x,y)=>y.w-x.w),
         checks:['QMS: 같은 기간 클링커 LSF·SM·IM, 요입 LSF 추이 비교','MMS: 소성대 온도·입구 O₂·연료 투입량(같은 시각)','원료: 원료밀 R90·프리블렌딩 야드 품위(Pile CaO)','시험: 보관 시료 재분석(이중 시험)'],
         short:['소성대 온도 확인 후 연료 소폭 증량 또는 피드 감량','요입 LSF 목표 0.5~1.0 임시 하향','f-CaO 분석 주기 단축(예: 2시간→1시간)'],
         root:['원료 조합 LSF·SM 관리폭 축소','프리블렌딩 적재 층수·균일도 관리','원료밀 분말도(R90) 관리기준 운영','버너 운전 표준화(1차 공기·화염 길이)']});}
-    else if(lo>=50)out.push({sev:'warn',area:`${e.kiln}호 킬른`,title:`${e.kiln}호 f-CaO 평균 ${num(a,2)}% · 하한(${FCAO_LIM[0]}%) 미만 ${num(lo,0)}%`,sub:`${winLabel()} 시료 ${v.length}건 — 과소성 가능(연료 손실·클링커 반응성 저하)`,
+    else if(lo>=50)out.push({k:'fl'+e.id,sev:'warn',area:`${e.kiln}호 킬른`,title:`${e.kiln}호 f-CaO 평균 ${num(a,2)}% · 하한(${FCAO_LIM[0]}%) 미만 ${num(lo,0)}%`,sub:`${winLabel()} 시료 ${v.length}건 — 과소성 가능(연료 손실·클링커 반응성 저하)`,
         causes:[{ax:'공정',w:3,t:'연료 과다 또는 피드 감소 상태 지속',g:'e'},{ax:'화학',w:2,t:`클링커 LSF ${num(L)} — 낮으면 같은 소성에서 f-CaO 낮음`,g:L!=null?'f':'e'},{ax:'시험오차',w:1,t:'분석 방법·시료 채취 확인',g:'e'}],
         checks:['MMS: 연료량·소성대 온도','QMS: 클링커 LSF·C₃S 추이'],short:['연료 소폭 감량(소성대 온도 확인하며)'],root:['f-CaO 목표 범위에 맞춘 연료 원단위 관리']});
   });
@@ -3007,14 +3007,14 @@ function diagnose(){
         {ax:'원료',w:hs&&Math.abs(hs.d)>=.15?2.5:1,t:`SO₃ ${hs?`${num(hs.a,2)}→${num(hs.b,2)}%`:'추이 데이터 부족'} — 석고 투입 최적치 이탈 가능`,g:hs?'f':'e'},
         {ax:'설비',w:1,t:'밀 분급기·볼 충진 상태, 석고 피더 정량성',g:'e'},
         {ax:'시험오차',w:1.2,t:'공시체 제작·양생 온도·시험기 교정',g:'e'}];
-      out.push({sev:'warn',area:`${pr} 출하`,title:`${pr} ${sk==='s3'?'3일':'28일'} 강도 ${num(h.a)}→${num(h.b)} MPa (${num(h.d)} MPa)`,sub:`${winLabel()} 로트 ${h.n}건을 앞·뒤 절반으로 비교`,causes:c.sort((x,y)=>y.w-x.w),
+      out.push({k:'st'+pr,sev:'warn',area:`${pr} 출하`,title:`${pr} ${sk==='s3'?'3일':'28일'} 강도 ${num(h.a)}→${num(h.b)} MPa (${num(h.d)} MPa)`,sub:`${winLabel()} 로트 ${h.n}건을 앞·뒤 절반으로 비교`,causes:c.sort((x,y)=>y.w-x.w),
         checks:['QMS: 같은 로트의 Blaine·SO₃·LOI, 사용 클링커의 C₃S·f-CaO','밀: 운전 부하·분급기 속도·석고 투입량','시험: 보관 공시체 재시험, 양생수조 온도 기록'],
         short:[`Blaine 목표 ${pr==='3종'?'+100~150':'+50~100'} cm²/g 상향 검토`,'SO₃ 투입량을 최근 최적치로 복귀','강도 저하 로트 출하 전 재확인'],
         root:['클링커 C₃S·f-CaO 관리 강화(킬른 해결방안과 연계)','SO₃ 최적화 시험 정기 실시','밀 내부 점검(볼 충진·마모) 주기 설정']});}
     fails.forEach(r=>{const it=r.it,act={blaine:['밀 운전(분급기 속도·피드량) 조정','분말도 측정기 교정 확인'],SO3:['석고 투입량 즉시 조정','석고 품위(SO₃) 인수검사 확인'],MgO:['원료 야드 Pile MgO 확인 후 조합 조정','고MgO 원료 사용 제한'],LOI:['혼합재(석회석) 첨가 비율 확인','석고 탈수·클링커 풍화 여부 확인'],Cl:['원료·연료(폐합성수지 등) 염소 관리','바이패스 운전 검토'],ist:['석고 형태·SO₃ 확인','클링커 C₃A 확인'],fst:['석고 형태·SO₃ 확인','클링커 C₃A 확인']}[it.f]||['원인 확인 후 해당 공정 조정'];
       if(['s3','s7','s28','s1'].includes(it.f)&&h&&h.d<=-1)return;
       const ok=r.ks&&r.ks.ok;   // ok=KS L 5201 원문과 대조한 기준. 아니면 ‘추정 기준 밖’ (09번 카드와 같은 원칙)
-      out.push({sev:ok?'bad':'warn',area:`${pr} 출하`,title:`${pr} ${it.n} ${ok?'KS 기준 미달':'추정 KS 기준 밖*'} ${r.fail}로트 / ${r.n}로트`,sub:`KS 기준 ${(it.dir==='ge'?'≥ ':'≤ ')+r.ks.v+' '+it.u}${ok?'':' (* KS 원문 대조 전 추정 기준)'} · 기간 평균 ${num(r.avg,it.dp)} ${it.u}`,
+      out.push({k:'ks'+pr+it.f,sev:ok?'bad':'warn',area:`${pr} 출하`,title:`${pr} ${it.n} ${ok?'KS 기준 미달':'추정 KS 기준 밖*'} ${r.fail}로트 / ${r.n}로트`,sub:`KS 기준 ${(it.dir==='ge'?'≥ ':'≤ ')+r.ks.v+' '+it.u}${ok?'':' (* KS 원문 대조 전 추정 기준)'} · 기간 평균 ${num(r.avg,it.dp)} ${it.u}`,
         causes:[{ax:'시험오차',w:2,t:'시험값 재확인(이중 시험)',g:'e'},{ax:it.f==='MgO'||it.f==='Cl'?'원료':'공정',w:2,t:act[0],g:'x'}],checks:['해당 로트 시험 기록·재시험','같은 기간 밀 운전·원료 기록'],short:act.slice(0,1),root:act.slice(1).concat(['관리기준 이탈 시 출하 보류 절차 점검'])});});
   });
   // 3) 원료 야드 전환·품위
@@ -3024,15 +3024,15 @@ function diagnose(){
       const c=[];if(dC!=null)c.push({ax:'원료',w:Math.abs(dC)>=.5?3:1,t:`다음 야드(${st.n}) Pile CaO ${num(gs.pcao,2)}% vs 지금(${rc.n}) ${num(gr.pcao,2)}% (차 ${dC>=0?'+':''}${num(dC,2)})`,g:'f'});
       if(mg!=null)c.push({ax:'화학',w:mg>=4.5?2.5:.5,t:`다음 야드 MgO ${num(mg,2)}%${mg>=4.5?' — 클링커·시멘트 MgO 상승 주의':''}`,g:'f'});
       c.push({ax:'공정',w:1.5,t:'전환 직후 요입 LSF 변동 → f-CaO 변동',g:'x'});
-      out.push({sev:h!=null&&h<6?'warn':'info',area:`${LINE_NM[L]} 프리블렌딩`,title:`${LINE_NM[L]} ${rc.n} 소진까지 약 ${num(h,0)}시간 (추정) → ${st?st.n:'다음 야드'} 전환`,
+      out.push({k:'yd'+L,sev:h!=null&&h<6?'warn':'info',area:`${LINE_NM[L]} 프리블렌딩`,title:`${LINE_NM[L]} ${rc.n} 소진까지 약 ${num(h,0)}시간 (추정) → ${st?st.n:'다음 야드'} 전환`,
         sub:`재고현황 ${yardSrc(rc.meas)} 실측 ${num(rc.meas.t,0)} t 기준${rc.yhow?' · '+rc.yhow:''}`,causes:c.sort((x,y)=>y.w-x.w),
         checks:['재고현황: 다음 야드 품위(Pile CaO·MgO)','QMS: 전환 전후 요입 LSF·클링커 f-CaO'],short:['전환 전후 요입 LSF·f-CaO 분석 주기 단축','품위 차이만큼 원료 조합(부원료 비율) 미리 보정'],root:['야드 품위 목표 범위 설정(적재 단계 관리)','전환 시점·조합 변경 기록 표준화']});}
   });
   const R={bad:0,warn:1,info:2};return out.sort((a,b)=>R[a.sev]-R[b.sev]);
 }
 function solCard(){
-  const D=diagnose(),li=a=>a.map(x=>`<li>${esc(x)}</li>`).join('');
-  const body=D.length?D.slice(0,6).map((d,i)=>`<details${i<2?' open':''}><summary><span class="badge s-${d.sev==='info'?'act':d.sev}">${d.sev==='info'?'참고':ST[d.sev]}</span><div><b>${esc(d.title)}</b><small>${esc(d.area)} · ${esc(d.sub)}</small></div></summary>
+  const D=SOL_D=diagnose(),li=a=>a.map(x=>`<li>${esc(x)}</li>`).join('');
+  const body=D.length?D.slice(0,6).map((d,i)=>`<details data-sol="${d.k}"${(SOL_OPEN[d.k]??i<2)?' open':''}><summary><span class="badge s-${d.sev==='info'?'act':d.sev}">${d.sev==='info'?'참고':ST[d.sev]}</span><div><b>${esc(d.title)}</b><small>${esc(d.area)} · ${esc(d.sub)}</small></div></summary>
     <div class="cols"><div><h4>원인 후보 (가능성 순)</h4><ol>${d.causes.map(c=>`<li><span class="ax">${c.ax}</span>${esc(c.t)}<span class="tg">${DG_T[c.g]}</span></li>`).join('')}</ol></div>
     <div><h4>확인 방법</h4><ul>${li(d.checks)}</ul></div><div><h4>단기 조치</h4><ul>${li(d.short)}</ul></div><div><h4>근본 대책</h4><ul>${li(d.root)}</ul></div></div>
     <div class="ai" data-ai-issue="${i}"></div></details>`).join('')
@@ -3183,13 +3183,14 @@ async function openAI(q,auto){
 }
 function closeAI(){$('#aiModal').hidden=true;AI.last&&AI.last.focus&&AI.last.focus();}
 function aiSolButtons(){
-  const D=diagnose(),eng=aiEngine();
+  const D=SOL_D,eng=aiEngine();
+  $$('details[data-sol]').forEach(el=>el.addEventListener('toggle',()=>{SOL_OPEN[el.dataset.sol]=el.open;}));
   $$('[data-ai-issue]').forEach(el=>{const d=D[+el.dataset.aiIssue];if(!d)return;
     el.innerHTML=`<button type="button" class="btn ghost">${ic('spark')}<span>${eng==='copy'?`${(AI_TG[AI.target]||AI_TG.gemini).n.replace(' (회사)','')}에 물어보기 (복사)`:'AI 심층 분석'}</span></button>`;
     el.firstChild.onclick=()=>openAI(`다음 현상을 데이터로 심층 분석해 주세요: "${d.title}" (${d.area}, ${d.sub}). 규칙 기반 1차 진단의 원인 후보: ${d.causes.map(c=>c.ax+' '+c.t).join(' / ')}. 원인 순위를 데이터로 다시 판단하고, 확인 방법·단기 조치·근본 대책을 구체적으로(담당·시기 포함) 제시하고, 경영진 보고용 한 줄 결론도 써 주세요.`,true);});
 }
 function setupAI(){
-  $('#aiBtn').onclick=$('#aiFab').onclick=()=>openAI();$('#aiClose').onclick=closeAI;
+  $('#aiBtn').onclick=()=>openAI();$('#aiTab').onclick=e=>{e.preventDefault();openAI();};$('#aiClose').onclick=closeAI;
   $('#aiCfgBtn').onclick=()=>aiCfgOpen($('#aiCfg').hidden);$('#aiMode').onclick=()=>aiCfgOpen(true);$('#aiCfgDone').onclick=()=>aiCfgOpen(false);
   $('#aiClear').onclick=()=>{AI.hist=[];$('#aiLog').innerHTML='';aiAdd('a','대화를 지웠습니다.');aiSugRender();};
   $('#aiModal').addEventListener('click',e=>{if(e.target.id==='aiModal')closeAI();});
@@ -3937,7 +3938,7 @@ async function handleFiles(list){
 function statHTML(){
   const m=QMETA||{};
   let h=`<div class="stat"><div class="row"><span>지금 분석값</span>${m.source==='embedded'?'<span class="badge s-idle">내장 기본 데이터</span>':SERVER?'<span class="badge s-act">팀 공유 데이터</span>':'<span class="badge s-act">올린 파일 (이 PC)</span>'}</div>`;
-  h+=`<div class="row"><span>화면 버전</span><b class="num">2026-11-30 13:31</b></div>`;
+  h+=`<div class="row"><span>화면 버전</span><b class="num">2026-11-30 13:51</b></div>`;
   h+=`<div class="row"><span>파일</span><b>${esc(m.fileName||'-')}</b></div><div class="row"><span>기간</span><b>${QD&&QD.from?QD.from+' ~ '+QD.to:'-'}</b></div>`;
   {const ids=['K3','K4','K5','K6','K7','RM3','RM4','RM5','RM51','RM6','RM7'].filter(id=>E[id]&&((CFG.down||[]).some(x=>x.k===id)||QAUTO.some(a=>a.k===id)));
    if(ids.length)h+=`<div class="row"><span>가동 판단</span><b style="white-space:normal;text-align:right">${ids.map(id=>`${esc(E[id].name)} ${runWhy(id)}`).join('<br>')}</b></div>`;}
@@ -4124,7 +4125,7 @@ function setupWall(){
   if(start&&!isMobile())setWall(true);
 }
 /* 새 화면 버전 자동 반영: 서버의 화면 파일이 바뀌면 스스로 다시 엽니다 (상황판은 새로고침할 사람이 없으므로) */
-const BUILD='2026-11-30 13:31';
+const BUILD='2026-11-30 13:51';
 function checkPageVersion(s){
   if(!s||!s.page||BUILD.indexOf('B365_BUILD')>=0||s.page===BUILD)return;
   let tried=null;try{tried=sessionStorage.getItem('b365-reload');}catch(e){}
