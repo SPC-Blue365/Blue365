@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 </head>
 <body>
-<meta name="b365-build" content="2026-11-30 13:51">
+<meta name="b365-build" content="2026-11-30 14:08">
 <title>Blue365 공정 지도</title>
 <style>
 /* 레이아웃: 왼쪽 세로 메뉴 + 상단 바 + 전체 화면 3D 공정 지도 위에 흰 카드 오버레이 (Blue365 UI) */
@@ -606,7 +606,7 @@ table.ks td.r,table.ks th.r{text-align:right}
     <div id="areaNav" style="max-height:300px"></div>
     <div class="grp" id="kilnGrp"><span>킬른 호기</span><button type="button" id="kilnToggle" aria-label="킬른 호기 접기" aria-expanded="true"><span data-ic="chevD"></span></button></div>
     <div id="kilnNav" style="max-height:300px;display:flex;flex-direction:column;gap:2px;overflow:hidden;transition:max-height .3s var(--ease)"></div>
-    <div class="side-foot"><div class="ver" id="verTxt" title="화면 파일 버전 (만든 시각)">버전 2026-11-30 13:51</div><button class="nav" type="button" id="collapseBtn" aria-label="메뉴 접기"><span data-ic="chevsL"></span><span>메뉴 접기</span></button></div>
+    <div class="side-foot"><div class="ver" id="verTxt" title="화면 파일 버전 (만든 시각)">버전 2026-11-30 14:08</div><button class="nav" type="button" id="collapseBtn" aria-label="메뉴 접기"><span data-ic="chevsL"></span><span>메뉴 접기</span></button></div>
   </aside>
 
   <div class="main">
@@ -2454,10 +2454,15 @@ function homeView(){const st=$('#stage');const asp=st.clientWidth/Math.max(1,st.
   const f=curTab==='all'?(m?1.3:1.2):(m?1.9:1.7);const d=clamp(size*f*Math.pow(Math.max(1,1.6/asp),.6),90,420);
   const rt=m?0:d*.14,bk=m?-d*.02:d*.04;
   return {tx:cx+Math.cos(th)*rt+Math.sin(th)*bk,tz:cz-Math.sin(th)*rt+Math.cos(th)*bk,theta:th,phi:.94,dist:d};}
-function applyTabVis(){if(!THREEOK||!scene)return;EQ.forEach(e=>EQOBJ[e.id].visible=inTab(e));for(const k in DECO)DECO[k].visible=curTab==='all'||curTab===k;}
+/* 탭 바꿀 때: 새 탭 설비는 바로 보이고, 다른 탭 설비는 카메라가 도착한 뒤(최대 3초) 숨김
+   — 넓은 화면에서 설비가 먼저 사라져 ‘다 없어진 것처럼’ 보이던 순간 방지 (현장 지적 2026-11-30) */
+let TABVIS_PEND=0;
+function applyTabVis(union){if(!THREEOK||!scene)return;
+  if(union){EQ.forEach(e=>{if(inTab(e))EQOBJ[e.id].visible=true;});for(const k in DECO)if(curTab==='all'||curTab===k)DECO[k].visible=true;return;}
+  TABVIS_PEND=0;EQ.forEach(e=>EQOBJ[e.id].visible=inTab(e));for(const k in DECO)DECO[k].visible=curTab==='all'||curTab===k;}
 function setTab(t,o={}){
   if(!TAB[t])t='all';curTab=t;try{localStorage.setItem('b365-tab',t);}catch(e){}
-  applyTabVis();
+  const fly=THREEOK&&!REDUCED&&!o.keepSel;if(fly){applyTabVis(true);TABVIS_PEND=performance.now();}else applyTabVis();
   if(!o.keepSel){if(sel&&((sel.type==='eq'&&!inTab(E[sel.id]))||(sel.type==='truck'&&!truckInTab(TRUCKS.find(x=>x.id===sel.id)||{kind:'bct'}))))select(null);
     if(THREEOK){Object.assign(goal,homeView());if(REDUCED)Object.assign(cam,goal);}}
   setBracket();renderTabs();updateTagClasses();renderList();renderKpis($('#kpiMap'),mapKpis());renderCardPick();renderAreas();
@@ -2642,6 +2647,7 @@ function frame(now){
   if(view!=='map')return;
   const k=REDUCED?1:1-Math.pow(.0015,dt);
   cam.tx+=(goal.tx-cam.tx)*k;cam.tz+=(goal.tz-cam.tz)*k;cam.dist+=(goal.dist-cam.dist)*k;cam.theta+=(goal.theta-cam.theta)*k;cam.phi+=(goal.phi-cam.phi)*k;
+  if(TABVIS_PEND&&((Math.abs(goal.dist-cam.dist)<goal.dist*.08&&Math.hypot(goal.tx-cam.tx,goal.tz-cam.tz)<goal.dist*.1)||performance.now()-TABVIS_PEND>3000))applyTabVis();   // 카메라 도착 → 다른 탭 설비 숨김
   applyCam();
   FLOWS.forEach(f=>{if(!f.par.visible)return;const on=!f.on||f.on();f.parts.forEach(p=>{p.m.visible=on;if(!on)return;p.t=(p.t+dt*5/f.tot)%1;const q=along(f,p.t*f.tot);p.m.position.set(q.x,q.y+.5,q.z);});});   // f.on: 그 작업을 할 때만 물질이 흐름
   PB_DEF.forEach((d,i)=>{const o=PBOBJ[d.id];if(!o||!EQOBJ[d.id].visible)return;const e=E[d.id];
@@ -3938,7 +3944,7 @@ async function handleFiles(list){
 function statHTML(){
   const m=QMETA||{};
   let h=`<div class="stat"><div class="row"><span>지금 분석값</span>${m.source==='embedded'?'<span class="badge s-idle">내장 기본 데이터</span>':SERVER?'<span class="badge s-act">팀 공유 데이터</span>':'<span class="badge s-act">올린 파일 (이 PC)</span>'}</div>`;
-  h+=`<div class="row"><span>화면 버전</span><b class="num">2026-11-30 13:51</b></div>`;
+  h+=`<div class="row"><span>화면 버전</span><b class="num">2026-11-30 14:08</b></div>`;
   h+=`<div class="row"><span>파일</span><b>${esc(m.fileName||'-')}</b></div><div class="row"><span>기간</span><b>${QD&&QD.from?QD.from+' ~ '+QD.to:'-'}</b></div>`;
   {const ids=['K3','K4','K5','K6','K7','RM3','RM4','RM5','RM51','RM6','RM7'].filter(id=>E[id]&&((CFG.down||[]).some(x=>x.k===id)||QAUTO.some(a=>a.k===id)));
    if(ids.length)h+=`<div class="row"><span>가동 판단</span><b style="white-space:normal;text-align:right">${ids.map(id=>`${esc(E[id].name)} ${runWhy(id)}`).join('<br>')}</b></div>`;}
@@ -4125,7 +4131,7 @@ function setupWall(){
   if(start&&!isMobile())setWall(true);
 }
 /* 새 화면 버전 자동 반영: 서버의 화면 파일이 바뀌면 스스로 다시 엽니다 (상황판은 새로고침할 사람이 없으므로) */
-const BUILD='2026-11-30 13:51';
+const BUILD='2026-11-30 14:08';
 function checkPageVersion(s){
   if(!s||!s.page||BUILD.indexOf('B365_BUILD')>=0||s.page===BUILD)return;
   let tried=null;try{tried=sessionStorage.getItem('b365-reload');}catch(e){}

@@ -1763,10 +1763,15 @@ function homeView(){const st=$('#stage');const asp=st.clientWidth/Math.max(1,st.
   const f=curTab==='all'?(m?1.3:1.2):(m?1.9:1.7);const d=clamp(size*f*Math.pow(Math.max(1,1.6/asp),.6),90,420);
   const rt=m?0:d*.14,bk=m?-d*.02:d*.04;
   return {tx:cx+Math.cos(th)*rt+Math.sin(th)*bk,tz:cz-Math.sin(th)*rt+Math.cos(th)*bk,theta:th,phi:.94,dist:d};}
-function applyTabVis(){if(!THREEOK||!scene)return;EQ.forEach(e=>EQOBJ[e.id].visible=inTab(e));for(const k in DECO)DECO[k].visible=curTab==='all'||curTab===k;}
+/* 탭 바꿀 때: 새 탭 설비는 바로 보이고, 다른 탭 설비는 카메라가 도착한 뒤(최대 3초) 숨김
+   — 넓은 화면에서 설비가 먼저 사라져 ‘다 없어진 것처럼’ 보이던 순간 방지 (현장 지적 2026-11-30) */
+let TABVIS_PEND=0;
+function applyTabVis(union){if(!THREEOK||!scene)return;
+  if(union){EQ.forEach(e=>{if(inTab(e))EQOBJ[e.id].visible=true;});for(const k in DECO)if(curTab==='all'||curTab===k)DECO[k].visible=true;return;}
+  TABVIS_PEND=0;EQ.forEach(e=>EQOBJ[e.id].visible=inTab(e));for(const k in DECO)DECO[k].visible=curTab==='all'||curTab===k;}
 function setTab(t,o={}){
   if(!TAB[t])t='all';curTab=t;try{localStorage.setItem('b365-tab',t);}catch(e){}
-  applyTabVis();
+  const fly=THREEOK&&!REDUCED&&!o.keepSel;if(fly){applyTabVis(true);TABVIS_PEND=performance.now();}else applyTabVis();
   if(!o.keepSel){if(sel&&((sel.type==='eq'&&!inTab(E[sel.id]))||(sel.type==='truck'&&!truckInTab(TRUCKS.find(x=>x.id===sel.id)||{kind:'bct'}))))select(null);
     if(THREEOK){Object.assign(goal,homeView());if(REDUCED)Object.assign(cam,goal);}}
   setBracket();renderTabs();updateTagClasses();renderList();renderKpis($('#kpiMap'),mapKpis());renderCardPick();renderAreas();
@@ -1951,6 +1956,7 @@ function frame(now){
   if(view!=='map')return;
   const k=REDUCED?1:1-Math.pow(.0015,dt);
   cam.tx+=(goal.tx-cam.tx)*k;cam.tz+=(goal.tz-cam.tz)*k;cam.dist+=(goal.dist-cam.dist)*k;cam.theta+=(goal.theta-cam.theta)*k;cam.phi+=(goal.phi-cam.phi)*k;
+  if(TABVIS_PEND&&((Math.abs(goal.dist-cam.dist)<goal.dist*.08&&Math.hypot(goal.tx-cam.tx,goal.tz-cam.tz)<goal.dist*.1)||performance.now()-TABVIS_PEND>3000))applyTabVis();   // 카메라 도착 → 다른 탭 설비 숨김
   applyCam();
   FLOWS.forEach(f=>{if(!f.par.visible)return;const on=!f.on||f.on();f.parts.forEach(p=>{p.m.visible=on;if(!on)return;p.t=(p.t+dt*5/f.tot)%1;const q=along(f,p.t*f.tot);p.m.position.set(q.x,q.y+.5,q.z);});});   // f.on: 그 작업을 할 때만 물질이 흐름
   PB_DEF.forEach((d,i)=>{const o=PBOBJ[d.id];if(!o||!EQOBJ[d.id].visible)return;const e=E[d.id];
