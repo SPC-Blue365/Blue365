@@ -1019,11 +1019,22 @@ def yard_watch_loop(spec: str, every: int) -> None:
 #   Open-Meteo 무료 API 는 비상업 용도 한정 (open-meteo.com/en/terms) — 정식 사용은 기상청 키 또는 Open-Meteo 상용 구독
 #   좌표는 추정값 (현장 확인 필요): 공장 = 삼척시 사직동 일대, 해상 = 각 항만 동쪽 앞바다
 # ---------------------------------------------------------------------------
-WX_POINTS = {
-    "plant": {"name": "삼척공장", "lat": 37.432, "lon": 129.170},
-    "sc": {"name": "삼척항 앞바다", "lat": 37.440, "lon": 129.270},
-    "dh": {"name": "동해항 앞바다", "lat": 37.500, "lon": 129.200},
-}
+WX_LOCS = [   # (id, 이름, 종류, 육상 위도, 경도, [(해상 id, 이름, 위도, 경도)…]) — 좌표는 추정값 (현장 확인 필요)
+    ("plant", "삼척공장", "plant", 37.432, 129.170, [("sc", "삼척항 앞바다", 37.440, 129.270), ("dh", "동해항 앞바다", 37.500, 129.200)]),
+    ("busan", "부산항", "base", 35.100, 129.040, [("busan_s", "부산항 앞바다", 35.060, 129.100)]),
+    ("pohang", "포항항", "base", 36.020, 129.380, [("pohang_s", "포항항 앞바다", 36.060, 129.450)]),
+    ("gwangyang", "광양항", "base", 34.910, 127.700, [("gwangyang_s", "광양항 앞바다", 34.850, 127.780)]),
+    ("jeju", "제주항", "base", 33.520, 126.530, [("jeju_s", "제주항 앞바다", 33.550, 126.530)]),
+    ("changwon", "창원항", "base", 35.190, 128.580, [("changwon_s", "창원항 앞바다", 35.050, 128.650)]),
+    ("ulsan", "울산항", "base", 35.500, 129.380, [("ulsan_s", "울산항 앞바다", 35.480, 129.450)]),
+    ("mokpo", "목포항", "base", 34.780, 126.380, [("mokpo_s", "목포항 앞바다", 34.720, 126.250)]),
+    ("gunsan", "군산항", "base", 35.980, 126.620, [("gunsan_s", "군산항 앞바다", 35.950, 126.450)]),
+    ("dangjin", "당진항", "base", 36.980, 126.700, [("dangjin_s", "당진항 앞바다", 37.000, 126.550)]),
+    ("pyeongtaek", "평택항", "base", 36.970, 126.830, [("pyeongtaek_s", "평택항 앞바다", 37.000, 126.650)]),
+    ("incheon", "인천항", "base", 37.460, 126.600, [("incheon_s", "인천항 앞바다", 37.400, 126.450)]),
+    ("geoje", "거제항", "base", 34.880, 128.620, [("geoje_s", "거제항 앞바다", 34.800, 128.700)]),
+]
+WX_POINTS = {"plant": {"name": "삼척공장", "lat": 37.432, "lon": 129.170}}   # 날씨설정.bat 시험 조회용
 WX = {"data": None, "at": 0.0, "err": "", "lock": threading.Lock()}
 WX_TTL = 30 * 60
 kst_now = lambda: dt.datetime.now(dt.timezone(dt.timedelta(hours=9))).replace(tzinfo=None)   # 서버 PC 시간대와 무관하게 한국 시각
@@ -1076,45 +1087,48 @@ def _r(v, n=1):
 
 def wx_openmeteo() -> dict:
     from urllib.parse import urlencode
-    P, now_h = WX_POINTS, kst_now().strftime("%Y-%m-%dT%H:00")
+    now_h = kst_now().strftime("%Y-%m-%dT%H:00")
     base = {"timezone": "Asia/Seoul", "forecast_days": 7, "wind_speed_unit": "ms"}
-    pl = P["plant"]
-    f = _wx_get("https://api.open-meteo.com/v1/forecast?" + urlencode(dict(base, latitude=pl["lat"], longitude=pl["lon"],
+    seas = [(sid, nm, la, lo) for L in WX_LOCS for (sid, nm, la, lo) in L[5]]
+    ll = lambda pts, a, b: {"latitude": ",".join(str(p[a]) for p in pts), "longitude": ",".join(str(p[b]) for p in pts)}
+    lst = lambda j: j if isinstance(j, list) else [j]
+    F = lst(_wx_get("https://api.open-meteo.com/v1/forecast?" + urlencode(dict(base, **ll(WX_LOCS, 3, 4),
         current="temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m",
         hourly="temperature_2m,relative_humidity_2m,precipitation,precipitation_probability,weather_code,wind_speed_10m",
-        daily="weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max")))
-    c, H, D = f["current"], f["hourly"], f["daily"]
-    k = _wmo(c.get("weather_code"))
-    i0 = next((i for i, t in enumerate(H["time"]) if t >= now_h), 0)
-    plant = {"name": pl["name"], "lat": pl["lat"], "lon": pl["lon"],
-             "now": {"t": c["time"], "temp": _r(c.get("temperature_2m")), "feel": _r(c.get("apparent_temperature")), "rh": _r(c.get("relative_humidity_2m"), 0),
-                     "precip": _r(c.get("precipitation")), "wind": _r(c.get("wind_speed_10m")), "wdir": _r(c.get("wind_direction_10m"), 0),
-                     "gust": _r(c.get("wind_gusts_10m")), "sky": k[0], "text": k[1]},
-             "hourly": [{"t": H["time"][i], "temp": _r(H["temperature_2m"][i]), "rh": _r(H["relative_humidity_2m"][i], 0), "precip": _r(H["precipitation"][i]),
-                         "pop": _r(H["precipitation_probability"][i], 0), "wind": _r(H["wind_speed_10m"][i]), "sky": _wmo(H["weather_code"][i])[0], "text": _wmo(H["weather_code"][i])[1]}
-                        for i in range(i0, min(i0 + 48, len(H["time"])))],
-             "daily": [{"d": D["time"][i], "tmin": _r(D["temperature_2m_min"][i]), "tmax": _r(D["temperature_2m_max"][i]), "precip": _r(D["precipitation_sum"][i]),
-                        "pop": _r(D["precipitation_probability_max"][i], 0), "wind": _r(D["wind_speed_10m_max"][i]), "sky": _wmo(D["weather_code"][i])[0], "text": _wmo(D["weather_code"][i])[1]}
-                       for i in range(len(D["time"]))]}
-    seas = []
-    for sid in ("sc", "dh"):
-        sp = P[sid]
-        m = _wx_get("https://marine-api.open-meteo.com/v1/marine?" + urlencode({"latitude": sp["lat"], "longitude": sp["lon"], "timezone": "Asia/Seoul", "forecast_days": 7,
-            "current": "wave_height,wave_direction,wave_period,sea_surface_temperature", "hourly": "wave_height,wave_period,wave_direction", "daily": "wave_height_max"}))
-        w = _wx_get("https://api.open-meteo.com/v1/forecast?" + urlencode(dict(base, latitude=sp["lat"], longitude=sp["lon"],
-            current="wind_speed_10m,wind_direction_10m", hourly="wind_speed_10m", daily="wind_speed_10m_max")))
-        mc, mh, md_, wh = m["current"], m["hourly"], m["daily"], w["hourly"]
-        wi = {t: v for t, v in zip(wh["time"], wh["wind_speed_10m"])}
+        daily="weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max")), timeout=40))
+    M = lst(_wx_get("https://marine-api.open-meteo.com/v1/marine?" + urlencode(dict({"timezone": "Asia/Seoul", "forecast_days": 7}, **ll(seas, 2, 3),
+        current="wave_height,wave_direction,wave_period,sea_surface_temperature", hourly="wave_height,wave_period,wave_direction", daily="wave_height_max")), timeout=40))
+    W = lst(_wx_get("https://api.open-meteo.com/v1/forecast?" + urlencode(dict(base, **ll(seas, 2, 3),
+        current="wind_speed_10m,wind_direction_10m", hourly="wind_speed_10m", daily="wind_speed_10m_max")), timeout=40))
+    sea_out = {}
+    for (sid, nm, la, lo), m, w in zip(seas, M, W):
+        mc, mh, md_, wh = m.get("current") or {}, m.get("hourly") or {"time": []}, m.get("daily") or {"time": [], "wave_height_max": []}, w.get("hourly") or {"time": [], "wind_speed_10m": []}
+        wi = dict(zip(wh["time"], wh["wind_speed_10m"]))
+        wdd = dict(zip((w.get("daily") or {}).get("time", []), (w.get("daily") or {}).get("wind_speed_10m_max", [])))
         j0 = next((i for i, t in enumerate(mh["time"]) if t >= now_h), 0)
-        wdd = {d: v for d, v in zip(w["daily"]["time"], w["daily"]["wind_speed_10m_max"])}
-        seas.append({"id": sid, "name": sp["name"], "lat": sp["lat"], "lon": sp["lon"],
-                     "now": {"t": mc["time"], "wave": _r(mc.get("wave_height"), 2), "wdir": _r(mc.get("wave_direction"), 0), "period": _r(mc.get("wave_period")),
-                             "sst": _r(mc.get("sea_surface_temperature")), "wind": _r(w["current"].get("wind_speed_10m")), "windDir": _r(w["current"].get("wind_direction_10m"), 0)},
-                     "hourly": [{"t": mh["time"][i], "wave": _r(mh["wave_height"][i], 2), "period": _r(mh["wave_period"][i]), "wind": _r(wi.get(mh["time"][i]))}
-                                for i in range(j0, min(j0 + 48, len(mh["time"])))],
-                     "daily": [{"d": d, "wavemax": _r(v, 2), "wind": _r(wdd.get(d))} for d, v in zip(md_["time"], md_["wave_height_max"])]})
+        sea_out[sid] = {"id": sid, "name": nm, "lat": la, "lon": lo,
+            "now": {"t": mc.get("time"), "wave": _r(mc.get("wave_height"), 2), "wdir": _r(mc.get("wave_direction"), 0), "period": _r(mc.get("wave_period")),
+                    "sst": _r(mc.get("sea_surface_temperature")), "wind": _r((w.get("current") or {}).get("wind_speed_10m")), "windDir": _r((w.get("current") or {}).get("wind_direction_10m"), 0)},
+            "hourly": [{"t": mh["time"][i], "wave": _r(mh["wave_height"][i], 2), "period": _r(mh["wave_period"][i]), "wind": _r(wi.get(mh["time"][i]))} for i in range(j0, min(j0 + 48, len(mh["time"])))],
+            "daily": [{"d": d, "wavemax": _r(v, 2), "wind": _r(wdd.get(d))} for d, v in zip(md_["time"], md_["wave_height_max"])]}
+    locs = []
+    for L, f in zip(WX_LOCS, F):
+        c, H, D = f["current"], f["hourly"], f["daily"]
+        k = _wmo(c.get("weather_code"))
+        i0 = next((i for i, t in enumerate(H["time"]) if t >= now_h), 0)
+        locs.append({"id": L[0], "name": L[1], "kind": L[2], "lat": L[3], "lon": L[4],
+            "now": {"t": c["time"], "temp": _r(c.get("temperature_2m")), "feel": _r(c.get("apparent_temperature")), "rh": _r(c.get("relative_humidity_2m"), 0),
+                    "precip": _r(c.get("precipitation")), "wind": _r(c.get("wind_speed_10m")), "wdir": _r(c.get("wind_direction_10m"), 0),
+                    "gust": _r(c.get("wind_gusts_10m")), "sky": k[0], "text": k[1]},
+            "hourly": [{"t": H["time"][i], "temp": _r(H["temperature_2m"][i]), "rh": _r(H["relative_humidity_2m"][i], 0), "precip": _r(H["precipitation"][i]),
+                        "pop": _r(H["precipitation_probability"][i], 0), "wind": _r(H["wind_speed_10m"][i]), "sky": _wmo(H["weather_code"][i])[0], "text": _wmo(H["weather_code"][i])[1]}
+                       for i in range(i0, min(i0 + 48, len(H["time"])))],
+            "daily": [{"d": D["time"][i], "tmin": _r(D["temperature_2m_min"][i]), "tmax": _r(D["temperature_2m_max"][i]), "precip": _r(D["precipitation_sum"][i]),
+                       "pop": _r(D["precipitation_probability_max"][i], 0), "wind": _r(D["wind_speed_10m_max"][i]), "sky": _wmo(D["weather_code"][i])[0], "text": _wmo(D["weather_code"][i])[1]}
+                      for i in range(len(D["time"]))],
+            "seas": [sea_out[sid] for (sid, *_x) in L[5]]})
     return {"source": "openmeteo", "src": "Open-Meteo (open-meteo.com · 데이터 CC BY 4.0)", "trial": True,
-            "note": "Open-Meteo 무료 API는 비상업 용도 한정입니다 — 시범용. 정식 사용은 날씨설정.bat 으로 기상청 인증키를 넣으세요.", "plant": plant, "seas": seas}
+            "note": "Open-Meteo 무료 API는 비상업 용도 한정입니다 — 시범용. 정식 사용은 날씨설정.bat 으로 기상청 인증키를 넣으세요.", "locs": locs}
 
 
 def kma_grid(lat: float, lon: float):
@@ -1178,72 +1192,98 @@ def _kma_bases(now: dt.datetime):
 
 
 def wx_kma(key: str) -> dict:
+    from concurrent.futures import ThreadPoolExecutor
     now = kst_now()
     (vd, vt), (ud, ut) = _kma_bases(now)
-    P = WX_POINTS
+    nowk = now.strftime("%Y%m%d%H00")
+    iso = lambda k: f"{k[:4]}-{k[4:6]}-{k[6:8]}T{k[8:10]}:{k[10:12]}"
 
-    def fc(pt):
-        nx, ny = kma_grid(pt["lat"], pt["lon"])
+    def fc(lat, lon):
+        nx, ny = kma_grid(lat, lon)
         by = {}
         for it in _kma_call(key, "getVilageFcst", nx, ny, vd, vt):
             by.setdefault(f"{it['fcstDate']}{it['fcstTime']}", {})[it["category"]] = it["fcstValue"]
         return (nx, ny), by
 
-    (gx, gy), V = fc(P["plant"])
-    N = {it["category"]: it["obsrValue"] for it in _kma_call(key, "getUltraSrtNcst", gx, gy, ud, ut, 60)}
-    nowk = now.strftime("%Y%m%d%H00")
-    keys = sorted(k for k in V if k >= nowk)
-    iso = lambda k: f"{k[:4]}-{k[4:6]}-{k[6:8]}T{k[8:10]}:{k[10:12]}"
-    cur = V.get(keys[0], {}) if keys else {}
-    sk = _kma_sky(cur.get("SKY"), N.get("PTY") or cur.get("PTY"))
-    hourly = []
-    for k in keys[:48]:
-        v = V[k]
-        s = _kma_sky(v.get("SKY"), v.get("PTY"))
-        hourly.append({"t": iso(k), "temp": _r(_kma_num(v.get("TMP"))), "rh": _r(_kma_num(v.get("REH")), 0), "precip": _r(_kma_num(v.get("PCP"))),
-                       "pop": _r(_kma_num(v.get("POP")), 0), "wind": _r(_kma_num(v.get("WSD"))), "sky": s[0], "text": s[1]})
-    days = {}
-    for k in sorted(V):
-        d = days.setdefault(k[:8], {"t": [], "p": 0.0, "pop": 0, "w": 0.0, "tmn": None, "tmx": None, "sk": []})
-        v = V[k]
-        if v.get("TMP") is not None:
-            d["t"].append(_kma_num(v["TMP"]))
-        d["p"] += _kma_num(v.get("PCP")) or 0
-        d["pop"] = max(d["pop"], _kma_num(v.get("POP")) or 0)
-        d["w"] = max(d["w"], _kma_num(v.get("WSD")) or 0)
-        if v.get("TMN") is not None:
-            d["tmn"] = _kma_num(v["TMN"])
-        if v.get("TMX") is not None:
-            d["tmx"] = _kma_num(v["TMX"])
-        if k[8:10] == "12" or not d["sk"]:
-            d["sk"] = list(_kma_sky(v.get("SKY"), v.get("PTY")))
-    daily = [{"d": f"{d[:4]}-{d[4:6]}-{d[6:]}", "tmin": _r(x["tmn"] if x["tmn"] is not None else min(x["t"] or [0])), "tmax": _r(x["tmx"] if x["tmx"] is not None else max(x["t"] or [0])),
-              "precip": _r(x["p"]), "pop": _r(x["pop"], 0), "wind": _r(x["w"]), "sky": x["sk"][0], "text": x["sk"][1]} for d, x in sorted(days.items()) if d >= now.strftime("%Y%m%d")]
-    plant = {"name": P["plant"]["name"], "lat": P["plant"]["lat"], "lon": P["plant"]["lon"], "grid": [gx, gy],
-             "now": {"t": f"{ud[:4]}-{ud[4:6]}-{ud[6:]}T{ut[:2]}:00", "temp": _r(_kma_num(N.get("T1H"))), "feel": None, "rh": _r(_kma_num(N.get("REH")), 0),
-                     "precip": _r(_kma_num(N.get("RN1"))), "wind": _r(_kma_num(N.get("WSD"))), "wdir": _r(_kma_num(N.get("VEC")), 0), "gust": None, "sky": sk[0], "text": sk[1]},
-             "hourly": hourly, "daily": daily}
-    seas = []
-    for sid in ("sc", "dh"):
-        (sx, sy), S = fc(P[sid])
-        ks = sorted(k for k in S if k >= nowk)
-        c0 = S.get(ks[0], {}) if ks else {}
+    def land(L):
+        (gx, gy), V = fc(L[3], L[4])
+        try:
+            N = {it["category"]: it["obsrValue"] for it in _kma_call(key, "getUltraSrtNcst", gx, gy, ud, ut, 60)}
+        except Exception:
+            N = {}
+        keys = sorted(k for k in V if k >= nowk)
+        cur = V.get(keys[0], {}) if keys else {}
+        sk = _kma_sky(cur.get("SKY"), N.get("PTY") or cur.get("PTY"))
+        hourly = []
+        for k in keys[:48]:
+            v = V[k]
+            x = _kma_sky(v.get("SKY"), v.get("PTY"))
+            hourly.append({"t": iso(k), "temp": _r(_kma_num(v.get("TMP"))), "rh": _r(_kma_num(v.get("REH")), 0), "precip": _r(_kma_num(v.get("PCP"))),
+                           "pop": _r(_kma_num(v.get("POP")), 0), "wind": _r(_kma_num(v.get("WSD"))), "sky": x[0], "text": x[1]})
+        days = {}
+        for k in sorted(V):
+            d = days.setdefault(k[:8], {"t": [], "p": 0.0, "pop": 0, "w": 0.0, "tmn": None, "tmx": None, "sk": []})
+            v = V[k]
+            if v.get("TMP") is not None:
+                d["t"].append(_kma_num(v["TMP"]))
+            d["p"] += _kma_num(v.get("PCP")) or 0
+            d["pop"] = max(d["pop"], _kma_num(v.get("POP")) or 0)
+            d["w"] = max(d["w"], _kma_num(v.get("WSD")) or 0)
+            if v.get("TMN") is not None:
+                d["tmn"] = _kma_num(v["TMN"])
+            if v.get("TMX") is not None:
+                d["tmx"] = _kma_num(v["TMX"])
+            if k[8:10] == "12" or not d["sk"]:
+                d["sk"] = list(_kma_sky(v.get("SKY"), v.get("PTY")))
+        daily = [{"d": f"{d[:4]}-{d[4:6]}-{d[6:]}", "tmin": _r(x["tmn"] if x["tmn"] is not None else min(x["t"] or [0])),
+                  "tmax": _r(x["tmx"] if x["tmx"] is not None else max(x["t"] or [0])), "precip": _r(x["p"]), "pop": _r(x["pop"], 0), "wind": _r(x["w"]),
+                  "sky": x["sk"][0], "text": x["sk"][1]} for d, x in sorted(days.items()) if d >= now.strftime("%Y%m%d")]
+        src = N if N else cur
+        return {"id": L[0], "name": L[1], "kind": L[2], "lat": L[3], "lon": L[4], "grid": [gx, gy],
+                "now": {"t": f"{ud[:4]}-{ud[4:6]}-{ud[6:]}T{ut[:2]}:00" if N else (iso(keys[0]) if keys else None),
+                        "temp": _r(_kma_num(N.get("T1H") if N else cur.get("TMP"))), "feel": None, "rh": _r(_kma_num(src.get("REH")), 0),
+                        "precip": _r(_kma_num(N.get("RN1") if N else cur.get("PCP"))), "wind": _r(_kma_num(src.get("WSD"))), "wdir": _r(_kma_num(src.get("VEC")), 0),
+                        "gust": None, "sky": sk[0], "text": sk[1]},
+                "hourly": hourly, "daily": daily}
+
+    def sea(S):
+        sid, nm, la, lo = S
+        (sx, sy), V = fc(la, lo)
+        ks = sorted(k for k in V if k >= nowk)
+        c0 = V.get(ks[0], {}) if ks else {}
         dmax = {}
         for k in ks:
             d = f"{k[:4]}-{k[4:6]}-{k[6:8]}"
-            w, ws = _kma_num(S[k].get("WAV")), _kma_num(S[k].get("WSD"))
+            w, ws = _kma_num(V[k].get("WAV")) if V[k].get("WAV") is not None else None, _kma_num(V[k].get("WSD"))
             o = dmax.setdefault(d, {"d": d, "wavemax": None, "wind": None})
             if w is not None:
                 o["wavemax"] = max(o["wavemax"] or 0, w)
             if ws is not None:
                 o["wind"] = max(o["wind"] or 0, ws)
-        seas.append({"id": sid, "name": P[sid]["name"], "lat": P[sid]["lat"], "lon": P[sid]["lon"], "grid": [sx, sy],
-                     "now": {"t": iso(ks[0]) if ks else None, "wave": _r(_kma_num(c0.get("WAV")), 2), "wdir": None, "period": None, "sst": None,
-                             "wind": _r(_kma_num(c0.get("WSD"))), "windDir": _r(_kma_num(c0.get("VEC")), 0)},
-                     "hourly": [{"t": iso(k), "wave": _r(_kma_num(S[k].get("WAV")), 2), "period": None, "wind": _r(_kma_num(S[k].get("WSD")))} for k in ks[:48]],
-                     "daily": [dict(v, wavemax=_r(v["wavemax"], 2), wind=_r(v["wind"])) for v in dmax.values()]})
+        return {"id": sid, "name": nm, "lat": la, "lon": lo, "grid": [sx, sy],
+                "now": {"t": iso(ks[0]) if ks else None, "wave": _r(_kma_num(c0.get("WAV")), 2) if c0.get("WAV") is not None else None, "wdir": None, "period": None, "sst": None,
+                        "wind": _r(_kma_num(c0.get("WSD"))), "windDir": _r(_kma_num(c0.get("VEC")), 0)},
+                "hourly": [{"t": iso(k), "wave": _r(_kma_num(V[k].get("WAV")), 2) if V[k].get("WAV") is not None else None, "period": None, "wind": _r(_kma_num(V[k].get("WSD")))} for k in ks[:48]],
+                "daily": [dict(v, wavemax=_r(v["wavemax"], 2), wind=_r(v["wind"])) for v in dmax.values()]}
+
+    seas = [x for L in WX_LOCS for x in L[5]]
+    with ThreadPoolExecutor(max_workers=6) as ex:   # 13곳 × 2 + 해상 14곳 — 동시에 6개씩
+        lands = list(ex.map(land, WX_LOCS))
+        sea_res = {}
+        for S, r in zip(seas, ex.map(lambda S: _safe_sea(sea, S), seas)):
+            sea_res[S[0]] = r
+    for L, o in zip(WX_LOCS, lands):
+        o["seas"] = [sea_res[x[0]] for x in L[5] if sea_res.get(x[0])]
     return {"source": "kma", "src": f"기상청 단기예보·초단기실황 (공공데이터포털) · 발표 {vd[4:6]}/{vd[6:]} {vt[:2]}시", "trial": False,
-            "note": "기상청 단기예보는 약 3일 치입니다. 파주기·수온은 단기예보에 없어 표시하지 않습니다.", "plant": plant, "seas": seas}
+            "note": "기상청 단기예보는 약 3일 치입니다. 파주기·수온은 단기예보에 없고, 파고는 바다 격자에서만 나옵니다.", "locs": lands}
+
+
+def _safe_sea(fn, S):
+    try:
+        return fn(S)
+    except Exception as e:   # 해상 격자 하나가 실패해도 나머지는 표시
+        log(f"날씨 해상 {S[1]} 실패: {str(e)[:120]}")
+        return None
 
 
 def wx_get(force=False) -> dict:
