@@ -41,7 +41,7 @@ import xml.etree.ElementTree as ET
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import quote, unquote, urlparse
+from urllib.parse import parse_qs, quote, unquote, urlparse
 
 ROOT = Path(__file__).resolve().parent
 PAGE = ROOT / "cement_plant_3d.html"
@@ -1317,6 +1317,90 @@ def wx_get(force=False) -> dict:
         return d
 
 
+WXH = {}   # 지난 날씨 캐시 {(from, to): (받은 시각, 자료)} — 6시간
+WXH_LOCK = threading.Lock()
+
+
+def wx_hist(d0: str, d1: str) -> dict:
+    """지난 날씨 (일별): 육상 = Open-Meteo Historical(재분석, 최근 며칠은 예보 모델 과거값으로 채움), 해상 = Open-Meteo Marine 과거값.
+    모든 지점(공장 + 유통기지 12곳)을 한 번에 받음. 범위는 최대 366일."""
+    from urllib.parse import urlencode
+    try:
+        a, b = dt.date.fromisoformat(d0), dt.date.fromisoformat(d1)
+    except ValueError:
+        raise ValueError("날짜 형식은 YYYY-MM-DD 입니다")
+    today = kst_now().date()
+    if b > today:
+        b = today
+    if a > b:
+        raise ValueError("시작일이 끝일보다 늦습니다")
+    if (b - a).days > 365:
+        raise ValueError("한 번에 최대 366일까지 볼 수 있습니다")
+    if a < dt.date(2000, 1, 1):
+        raise ValueError("2000년 이후만 볼 수 있습니다")
+    key = (a.isoformat(), b.isoformat())
+    with WXH_LOCK:
+        hit = WXH.get(key)
+        if hit and time.time() - hit[0] < 6 * 3600:
+            return hit[1]
+    lst = lambda j: j if isinstance(j, list) else [j]
+    ll = lambda pts, i, k: {"latitude": ",".join(str(p[i]) for p in pts), "longitude": ",".join(str(p[k]) for p in pts)}
+    seas = [x for L in WX_LOCS for x in L[5]]
+    dv = "temperature_2m_max,temperature_2m_min,temperature_2m_mean,precipitation_sum,relative_humidity_2m_mean,wind_speed_10m_max,weather_code"
+    q = {"timezone": "Asia/Seoul", "wind_speed_unit": "ms", "daily": dv, "start_date": a.isoformat(), "end_date": b.isoformat()}
+    A = lst(_wx_get("https://archive-api.open-meteo.com/v1/archive?" + urlencode(dict(q, **ll(WX_LOCS, 3, 4))), timeout=60))
+    # 재분석 자료는 며칠 늦게 나옴 → 최근 7일 안쪽은 예보 모델의 과거값으로 빈칸 채움
+    R = None
+    if (today - b).days < 7:
+        try:
+            r0 = max(a, today - dt.timedelta(days=7))
+            R = lst(_wx_get("https://api.open-meteo.com/v1/forecast?" + urlencode(dict(q, start_date=r0.isoformat(), **ll(WX_LOCS, 3, 4))), timeout=60))
+        except Exception as e:
+            log(f"지난 날씨 최근분 채우기 실패: {str(e)[:120]}")
+    M = lst(_wx_get("https://marine-api.open-meteo.com/v1/marine?" + urlencode({"timezone": "Asia/Seoul", "start_date": a.isoformat(), "end_date": b.isoformat(),
+        "daily": "wave_height_max,wave_period_max", "hourly": "sea_surface_temperature", **ll(seas, 2, 3)}), timeout=60))
+    sea_out = {}
+    for (sid, nm, la, lo), m in zip(seas, M):
+        dd, hh = m.get("daily") or {"time": []}, m.get("hourly") or {"time": [], "sea_surface_temperature": []}
+        sst = {}
+        for t, v in zip(hh["time"], hh["sea_surface_temperature"]):
+            if v is not None:
+                sst.setdefault(t[:10], []).append(v)
+        sea_out[sid] = {"id": sid, "name": nm, "lat": la, "lon": lo,
+                        "daily": [{"d": t, "wavemax": _r((dd.get("wave_height_max") or [None] * len(dd["time"]))[i], 2), "period": _r((dd.get("wave_period_max") or [None] * len(dd["time"]))[i]),
+                                   "sst": _r(sum(sst[t]) / len(sst[t])) if sst.get(t) else None} for i, t in enumerate(dd["time"])]}
+    locs = []
+    for n, (L, x) in enumerate(zip(WX_LOCS, A)):
+        D = x.get("daily") or {"time": []}
+        rec = {}
+        for src in ([R[n]] if R else []) + [x]:   # 재분석 값이 있으면 그것을 우선(나중에 덮음)
+            d = src.get("daily") or {"time": []}
+            for i, t in enumerate(d["time"]):
+                o = rec.setdefault(t, {})
+                for k in dv.split(","):
+                    v = (d.get(k) or [None] * len(d["time"]))[i]
+                    if v is not None:
+                        o[k] = v
+        days = []
+        for t in sorted(rec):
+            if not (a.isoformat() <= t <= b.isoformat()):
+                continue
+            o = rec[t]
+            w = _wmo(o.get("weather_code"))
+            days.append({"d": t, "tmax": _r(o.get("temperature_2m_max")), "tmin": _r(o.get("temperature_2m_min")), "tmean": _r(o.get("temperature_2m_mean")),
+                         "precip": _r(o.get("precipitation_sum")), "rh": _r(o.get("relative_humidity_2m_mean"), 0), "wind": _r(o.get("wind_speed_10m_max")),
+                         "sky": w[0] if "weather_code" in o else None, "text": w[1] if "weather_code" in o else None})
+        locs.append({"id": L[0], "name": L[1], "kind": L[2], "lat": L[3], "lon": L[4], "daily": days, "seas": [sea_out[sid] for (sid, *_x) in L[5]]})
+    out = {"source": "openmeteo-archive", "from": a.isoformat(), "to": b.isoformat(), "fetched": kst_now().isoformat(timespec="seconds"),
+           "src": "Open-Meteo Historical Weather (재분석 자료) · Marine (해상 모델 과거값) · 데이터 CC BY 4.0",
+           "note": "지난 날씨는 관측소 측정값이 아니라 재분석·모델 값(격자 평균)이라 실제 관측과 다를 수 있습니다. 무료 API는 비상업 용도 한정 — 시범용.", "locs": locs}
+    with WXH_LOCK:
+        WXH[key] = (time.time(), out)
+        for k in sorted(WXH, key=lambda k: WXH[k][0])[:-20]:
+            del WXH[k]
+    return out
+
+
 def wx_setup() -> None:
     import getpass
     print("=" * 56)
@@ -1911,6 +1995,17 @@ class Handler(BaseHTTPRequestHandler):
             if not self._need("viewer"):
                 return
             return self._send(200, wx_get())
+        if path == "/api/weather/hist":
+            if not self._need("viewer"):
+                return
+            qs = parse_qs(urlparse(self.path).query)
+            try:
+                return self._send(200, wx_hist(qs.get("from", [""])[0], qs.get("to", [""])[0]))
+            except ValueError as e:
+                return self._send(400, {"error": str(e) or "날짜 형식은 YYYY-MM-DD 입니다"})
+            except Exception as e:
+                log(f"지난 날씨 받기 실패: {str(e)[:160]}")
+                return self._send(502, {"error": f"지난 날씨를 받지 못했습니다 ({str(e)[:120]}). 잠시 뒤 다시 시도하세요"})
         if path == "/api/yard":
             if not self._need("viewer"):
                 return

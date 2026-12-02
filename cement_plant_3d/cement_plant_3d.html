@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 </head>
 <body>
-<meta name="b365-build" content="2026-12-03 08:00">
+<meta name="b365-build" content="2026-12-03 08:16">
 <title>Blue365 공정 지도</title>
 <style>
 /* 레이아웃: 왼쪽 세로 메뉴 + 상단 바 + 전체 화면 3D 공정 지도 위에 흰 카드 오버레이 (Blue365 UI) */
@@ -475,6 +475,13 @@ table.ks td.r,table.ks th.r{text-align:right}
 .wxday .ic{width:18px;height:18px;vertical-align:-4px;margin-right:4px;color:var(--accent)}
 .wxtips{display:flex;flex-direction:column;gap:8px;width:100%}
 .wxloc{display:flex;gap:6px;flex-wrap:wrap}
+.wxctl{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between}
+.wxctl .rg{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.wxctl .rg>button{border:1px solid var(--line);background:var(--card);color:var(--fg2);border-radius:10px;padding:6px 10px;font:inherit;font-size:12.5px;cursor:pointer}
+.wxctl .rg>button.on{border-color:var(--accent);color:var(--accent);font-weight:700}
+.wxctl input[type=date]{border:1px solid var(--line);border-radius:10px;padding:5px 8px;font:inherit;font-size:13px;background:var(--card);color:var(--fg)}
+.wxctl .xb{display:flex;gap:8px}
+.wxctl .xb .btn{display:inline-flex;align-items:center;gap:6px}
 .wxloc button{border:1px solid var(--line);background:var(--card);color:var(--fg2);border-radius:999px;padding:6px 12px;font:inherit;font-size:13px;cursor:pointer}
 .wxloc button.on{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:700}
 .wxloc .sep{width:1px;background:var(--line);margin:4px 4px}
@@ -598,7 +605,7 @@ table.ks td.r,table.ks th.r{text-align:right}
     <div id="areaNav" style="max-height:300px"></div>
     <div class="grp" id="kilnGrp"><span>킬른 호기</span><button type="button" id="kilnToggle" aria-label="킬른 호기 접기" aria-expanded="true"><span data-ic="chevD"></span></button></div>
     <div id="kilnNav" style="max-height:300px;display:flex;flex-direction:column;gap:2px;overflow:hidden;transition:max-height .3s var(--ease)"></div>
-    <div class="side-foot"><div class="ver" id="verTxt" title="화면 파일 버전 (만든 시각)">버전 2026-12-03 08:00</div><button class="nav" type="button" id="collapseBtn" aria-label="메뉴 접기"><span data-ic="chevsL"></span><span>메뉴 접기</span></button></div>
+    <div class="side-foot"><div class="ver" id="verTxt" title="화면 파일 버전 (만든 시각)">버전 2026-12-03 08:16</div><button class="nav" type="button" id="collapseBtn" aria-label="메뉴 접기"><span data-ic="chevsL"></span><span>메뉴 접기</span></button></div>
   </aside>
 
   <div class="main">
@@ -3046,7 +3053,10 @@ function solCard(){
 /* =========================================================
    날씨 (삼척공장 · 삼척항/동해항 앞바다) — 서버가 30분마다 받아 둔 자료(/api/weather)를 보여 줌
    ========================================================= */
-const WXS={at:0,err:'',busy:false,loc:(()=>{try{return localStorage.getItem('b365-wx-loc')||'plant';}catch(e){return 'plant';}})()};let WXD=null;
+const WXS={at:0,err:'',busy:false,loc:(()=>{try{return localStorage.getItem('b365-wx-loc')||'plant';}catch(e){return 'plant';}})(),
+  mode:(()=>{try{return localStorage.getItem('b365-wx-mode')||'fc';}catch(e){return 'fc';}})(),
+  range:(()=>{try{const r=JSON.parse(localStorage.getItem('b365-wx-range')||'null');if(r&&r.from&&r.to)return r;}catch(e){}const t=new Date();return {from:ymd(new Date(t-29*864e5)),to:ymd(t)};})(),
+  hbusy:false,herr:''};let WXD=null,WXHD=null;
 const WX_IC={clear:'sun',cloud:'cloud',overcast:'cloud',rain:'rain',snow:'snow',fog:'fog',storm:'storm'};
 const WDIR16=['북','북북동','북동','동북동','동','동남동','남동','남남동','남','남남서','남서','서남서','서','서북서','북서','북북서'];
 const wdirTxt=d=>d==null?'':WDIR16[Math.round(((+d%360)+360)%360/22.5)%16]+'풍';
@@ -3060,6 +3070,134 @@ async function pullWeather(){
   catch(e){WXS.err=String(e&&e.message||e);WXS.at=Date.now();}
   finally{WXS.busy=false;}
   if(view==='weather')renderWeather();
+}
+async function pullWxHist(){
+  if(!SERVER||WXS.hbusy)return;const {from,to}=WXS.range;WXS.hbusy=true;WXS.herr='';if(view==='weather')renderWeather();
+  try{const r=await fetch(`api/weather/hist?from=${from}&to=${to}`,{cache:'no-store',credentials:'same-origin'});if(r.status===401){toLogin();return;}const j=await r.json();if(!r.ok||j.error)throw new Error(j.error||('서버 응답 '+r.status));WXHD=j;}
+  catch(e){WXS.herr=String(e&&e.message||e);WXHD=null;}
+  finally{WXS.hbusy=false;}
+  if(view==='weather')renderWeather();
+}
+const wxDayLab=(days,i)=>{const n=days.length,step=Math.max(1,Math.ceil(n/12));return i%step===0?`${+days[i].d.slice(5,7)}/${+days[i].d.slice(8,10)}`:'';};
+/* 일별 최고·최저 기온(선)·강수(막대) */
+function wxDailyChart(days){
+  if(!days||!days.length)return '<div class="note">이 기간 자료가 없습니다.</div>';
+  const w=760,h=230,L=40,R=40,T=14,B=30,iw=w-L-R,ih=h-T-B,n=days.length,x=i=>L+iw*(i+.5)/n;
+  const ts=days.flatMap(o=>[o.tmax,o.tmin]).filter(v=>v!=null),tmin=Math.floor(Math.min(...ts)-1),tmax=Math.ceil(Math.max(...ts)+1),ty=v=>T+ih*(1-(v-tmin)/((tmax-tmin)||1));
+  const pm=Math.max(5,...days.map(o=>o.precip||0)),py=v=>T+ih*(1-v/pm),bw=Math.max(2,iw/n*.6);
+  let g='';for(let k=0;k<=4;k++){const yy=T+ih*k/4;g+=`<line class="grid" x1="${L}" x2="${w-R}" y1="${yy}" y2="${yy}"/><text x="${L-6}" y="${yy+4}" text-anchor="end">${nf(tmax-(tmax-tmin)*k/4,0)}°</text><text x="${w-R+6}" y="${yy+4}">${nf(pm*(1-k/4),pm<10?1:0)}</text>`;}
+  const bars=days.map((o,i)=>o.precip>0?`<rect class="pb" x="${x(i)-bw/2}" y="${py(o.precip)}" width="${bw}" height="${T+ih-py(o.precip)}"><title>${o.d} 강수 ${o.precip} mm</title></rect>`:'').join('');
+  const pth=(k,c)=>`<path class="${c}" d="${days.map((o,i)=>o[k]==null?'':`${i&&days[i-1][k]!=null?'L':'M'}${x(i).toFixed(1)},${ty(o[k]).toFixed(1)}`).join('')}"/>`;
+  const lab=days.map((o,i)=>{const t=wxDayLab(days,i);return t?`<text x="${x(i)}" y="${h-10}" text-anchor="middle">${t}</text>`:'';}).join('');
+  return `<svg class="wxchart" viewBox="0 0 ${w} ${h}" role="img" aria-label="일별 기온·강수">${g}${bars}${pth('tmax','tl')}${pth('tmin','w2')}${lab}<text x="${L}" y="${T-3}">℃</text><text x="${w-R}" y="${T-3}">mm</text></svg>
+    <div class="wxleg"><span><i></i>최고 기온</span><span><i class="d"></i>최저 기온</span><span><i class="b"></i>일 강수량 (mm)</span></div>`;
+}
+/* 일별 최대 파고 */
+function wxDailyWave(S){
+  const A=S&&S[0];if(!A||!A.daily.length)return '<div class="note">이 기간 해상 자료가 없습니다.</div>';
+  const w=760,h=200,L=40,R=16,T=14,B=30,iw=w-L-R,ih=h-T-B,days=A.daily,n=days.length,x=i=>L+iw*(i+.5)/n;
+  const all=S.flatMap(s=>s.daily.map(o=>o.wavemax)).filter(v=>v!=null),mx=Math.max(1.5,Math.ceil((Math.max(...all,0)+.3)*2)/2),y=v=>T+ih*(1-v/mx);
+  let g='';for(let k=0;k<=4;k++){const yy=T+ih*k/4;g+=`<line class="grid" x1="${L}" x2="${w-R}" y1="${yy}" y2="${yy}"/><text x="${L-6}" y="${yy+4}" text-anchor="end">${nf(mx*(1-k/4),1)}</text>`;}
+  const pth=(s,c)=>`<path class="${c}" d="${s.daily.map((o,i)=>o.wavemax==null?'':`${i&&s.daily[i-1].wavemax!=null?'L':'M'}${x(i).toFixed(1)},${y(o.wavemax).toFixed(1)}`).join('')}"/>`;
+  const lab=days.map((o,i)=>{const t=wxDayLab(days,i);return t?`<text x="${x(i)}" y="${h-10}" text-anchor="middle">${t}</text>`:'';}).join('');
+  const same=S[1]&&JSON.stringify(S[0].daily.map(o=>o.wavemax))===JSON.stringify(S[1].daily.map(o=>o.wavemax));
+  return `<svg class="wxchart" viewBox="0 0 ${w} ${h}" role="img" aria-label="일별 최대 파고">${g}${pth(A,'tl')}${S[1]&&!same?pth(S[1],'w2'):''}${lab}<text x="${L}" y="${T-3}">m</text></svg>
+    <div class="wxleg"><span><i></i>${esc(A.name)}</span>${S[1]?(same?`<span>${esc(S[1].name)}도 같은 예보 격자라 값이 같습니다</span>`:`<span><i class="d"></i>${esc(S[1].name)}</span>`):''}</div>`;
+}
+/* 기간 통계 (지점 하나) */
+function wxStat(L){
+  const D=L.daily||[],num=k=>D.map(o=>o[k]).filter(v=>v!=null),ext=(k,f)=>{let b=null;D.forEach(o=>{if(o[k]!=null&&(b==null||f(o[k],b[k])))b=o;});return b;};
+  const sea=(L.seas||[])[0]||{daily:[]},W=sea.daily.filter(o=>o.wavemax!=null),wmax=W.reduce((b,o)=>!b||o.wavemax>b.wavemax?o:b,null),sst=sea.daily.map(o=>o.sst).filter(v=>v!=null);
+  return {n:D.length,tmean:avgOf(num('tmean')),hi:ext('tmax',(a,b)=>a>b),lo:ext('tmin',(a,b)=>a<b),psum:num('precip').reduce((a,v)=>a+v,0),wet:D.filter(o=>(o.precip||0)>=1).length,
+    rh:avgOf(num('rh')),wind:ext('wind',(a,b)=>a>b),wave:wmax,sst:avgOf(sst),sea:sea.name};
+}
+const mdTxt=s=>s?`${+s.slice(5,7)}/${+s.slice(8,10)}`:'';
+function wxCtlHTML(){
+  const m=WXS.mode,r=WXS.range;
+  return `<div class="wxctl"><div class="rg"><span class="seg" role="tablist" aria-label="보기"><button type="button" role="tab" data-wxmode="fc" class="${m==='fc'?'on':''}">예보 (지금·앞으로)</button><button type="button" role="tab" data-wxmode="hist" class="${m==='hist'?'on':''}">지난 날씨</button></span>
+    ${m==='hist'?`<button type="button" data-wxq="7">최근 7일</button><button type="button" data-wxq="30">최근 30일</button><button type="button" data-wxq="m0">이번 달</button><button type="button" data-wxq="m1">지난달</button>
+    <input type="date" id="wxFrom" value="${r.from}" max="${todayStr()}" aria-label="시작일"> ~ <input type="date" id="wxTo" value="${r.to}" max="${todayStr()}" aria-label="끝일"><button type="button" class="btn" id="wxGo">조회</button>`:''}</div>
+    <div class="xb"><button type="button" class="btn ghost" id="wxRe">${ic_('rotR')}새로 고침</button><button type="button" class="btn ghost" id="wxXls">${ic_('download')}엑셀 내려받기</button></div></div>`;
+}
+function wxCtlBind(){
+  $$('#weather [data-wxmode]').forEach(b=>b.onclick=()=>{WXS.mode=b.dataset.wxmode;try{localStorage.setItem('b365-wx-mode',WXS.mode);}catch(e){}renderWeather();});
+  const setR=(from,to)=>{WXS.range={from,to};try{localStorage.setItem('b365-wx-range',JSON.stringify(WXS.range));}catch(e){}pullWxHist();};
+  $$('#weather [data-wxq]').forEach(b=>b.onclick=()=>{const t=new Date(),q=b.dataset.wxq;
+    if(q==='7'||q==='30')setR(ymd(new Date(t-(+q-1)*864e5)),ymd(t));
+    else if(q==='m0')setR(ymd(new Date(t.getFullYear(),t.getMonth(),1)),ymd(t));
+    else{const a=new Date(t.getFullYear(),t.getMonth()-1,1),z=new Date(t.getFullYear(),t.getMonth(),0);setR(ymd(a),ymd(z));}});
+  const go=$('#wxGo');if(go)go.onclick=()=>{const f=$('#wxFrom').value,t=$('#wxTo').value;if(!f||!t||f>t){toast('시작일과 끝일을 확인해 주세요','warn');return;}
+    if((new Date(t)-new Date(f))/864e5>365){toast('한 번에 최대 366일까지 볼 수 있습니다','warn');return;}setR(f,t);};
+  const rb=$('#wxRe');if(rb)rb.onclick=()=>{if(WXS.mode==='hist'){WXHD=null;pullWxHist();}else{WXS.at=0;pullWeather();}toast('날씨를 다시 불러옵니다','act');};
+  const xb=$('#wxXls');if(xb)xb.onclick=wxExport;
+  const pick=id=>{WXS.loc=id;try{localStorage.setItem('b365-wx-loc',id);}catch(e){}renderWeather();};
+  $$('#weather [data-wxloc]').forEach(b=>{b.onclick=()=>pick(b.dataset.wxloc);if(b.tagName==='TR')b.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();pick(b.dataset.wxloc);}};});
+}
+const wxLocChips=(locs,P)=>`<div class="wxloc" role="tablist" aria-label="지점">${locs.map((L,i)=>`${i===1?'<span class="sep" aria-hidden="true"></span>':''}<button type="button" role="tab" aria-selected="${L.id===P.id}" class="${L.id===P.id?'on':''}" data-wxloc="${L.id}">${esc(L.name)}</button>`).join('')}</div>`;
+function renderWxHist(el){
+  const r=WXS.range,h=WXHD&&WXHD.from===r.from&&(WXHD.to===r.to||WXHD.to<r.to)?WXHD:null;
+  if(!h){el.innerHTML=`<div class="headline"><div><div class="eb">날씨 · 지난 날씨</div><h1>${WXS.herr?'지난 날씨를 <em>받지 못했습니다</em>':'지난 날씨를 <em>불러오는 중</em>입니다'}</h1><p>${esc(WXS.herr||`${r.from} ~ ${r.to} · 공장·유통기지 13곳`)}</p></div></div>${wxCtlHTML()}`;wxCtlBind();if(!WXS.hbusy&&!WXS.herr)pullWxHist();return;}
+  const locs=h.locs,P=locs.find(x=>x.id===WXS.loc)||locs[0],st=wxStat(P),S=P.seas||[],sea0=S[0]||{daily:[]};
+  const icw=k=>k?ic_(WX_IC[k]||'cloud'):'';
+  const l1=`${esc(P.name)} ${mdTxt(h.from)}~${mdTxt(h.to)} · 평균 <em>${wv(st.tmean)}℃</em>, 강수 합 <em>${wv(st.psum)} mm</em>`,l2=`비 온 날 ${st.wet}일 · 최고 ${wv(st.hi&&st.hi.tmax)}℃ · 최저 ${wv(st.lo&&st.lo.tmin)}℃ · 최대 파고 ${wv(st.wave&&st.wave.wavemax,1)} m`;
+  const cards=[{key:'ht',ic:'thermo',l:'평균 기온',v:wv(st.tmean),u:'℃',s:`${st.n}일 · 일평균의 평균`},
+    {key:'hx',ic:'thermo',l:'최고 / 최저',v:`${wv(st.hi&&st.hi.tmax)} / ${wv(st.lo&&st.lo.tmin)}`,u:'℃',s:`${st.hi?mdTxt(st.hi.d):''} 최고 · ${st.lo?mdTxt(st.lo.d):''} 최저`},
+    {key:'hp',ic:'rain',l:'강수 합',v:wv(st.psum),u:'mm',s:`비 온 날(1 mm 이상) ${st.wet}일`},
+    {key:'hr',ic:'drop',l:'평균 습도',v:wv(st.rh,0),u:'%',s:'일평균의 평균'},
+    {key:'hw',ic:'wind',l:'최대 풍속',v:wv(st.wind&&st.wind.wind),u:'m/s',s:st.wind?mdTxt(st.wind.d):'—'},
+    {key:'hv',ic:'wave',l:'최대 파고',v:wv(st.wave&&st.wave.wavemax,1),u:'m',s:[st.wave?mdTxt(st.wave.d):'',st.sst!=null?`평균 수온 ${wv(st.sst)}℃`:''].filter(Boolean).join(' · ')||'—'}];
+  const row=L=>{const t=wxStat(L);return `<tr data-wxloc="${L.id}" class="${L.id===P.id?'on':''}" tabindex="0"><td><b>${esc(L.name)}</b>${L.kind==='plant'?' <small style="color:var(--fg3)">공장</small>':''}</td><td class="r num">${wv(t.tmean)}℃</td><td class="r num">${wv(t.hi&&t.hi.tmax)}℃</td><td class="r num">${wv(t.lo&&t.lo.tmin)}℃</td><td class="r num">${wv(t.psum)} mm</td><td class="r num">${t.wet}일</td><td class="r num">${wv(t.rh,0)}%</td><td class="r num">${wv(t.wind&&t.wind.wind)} m/s</td><td class="r num">${wv(t.wave&&t.wave.wavemax,1)} m</td><td class="r num">${t.sst!=null?wv(t.sst)+'℃':'—'}</td></tr>`;};
+  el.innerHTML=`
+  <div class="banner">${ic_('info')}지난 날씨 자료<span>${esc(h.note||'')}</span></div>
+  <div class="headline"><div><div class="eb">날씨 · 지난 날씨 · ${esc(h.src||'')} · 받은 시각 ${h.fetched?stamp(new Date(h.fetched)):'-'}</div><h1>${l1}<br>${l2}</h1><p>${h.from} ~ ${h.to} (${st.n}일)${h.to<r.to?` · 오늘 이후는 없어 ${h.to}까지`:''}</p></div></div>
+  ${wxCtlHTML()}${wxLocChips(locs,P)}
+  <div class="krow">${kpiHTML(cards)}</div>
+  <div class="grid">
+   <article class="card full"><div class="pv" style="justify-content:flex-start"><div class="tbl"><table class="ks wxall"><thead><tr><th>지점</th><th class="r">평균 기온</th><th class="r">최고</th><th class="r">최저</th><th class="r">강수 합</th><th class="r">비 온 날</th><th class="r">평균 습도</th><th class="r">최대 풍속</th><th class="r">최대 파고</th><th class="r">평균 수온</th></tr></thead><tbody>${locs.map(row).join('')}</tbody></table></div></div>
+    <div class="meta"><span class="n">01</span><div><b>공장·유통기지 기간 비교</b><small>${h.from} ~ ${h.to}. 비 온 날은 일 강수 1 mm 이상. 파고·수온은 각 항만 앞바다. 줄을 누르면 아래 상세가 그 지점으로 바뀝니다.</small></div></div></article>
+   <article class="card full"><div class="pv" style="display:block">${wxDailyChart(P.daily)}</div>
+    <div class="meta"><span class="n">02</span><div><b>일별 기온·강수 · ${esc(P.name)}</b><small>선은 그날 최고·최저 기온, 막대는 일 강수량입니다.</small></div></div></article>
+   <article class="card full"><div class="pv" style="display:block">${wxDailyWave(S)}</div>
+    <div class="meta"><span class="n">03</span><div><b>일별 최대 파고 · ${S.map(s=>esc(s.name)).join('·')||'—'}</b><small>그날 유의파고의 최댓값(m)입니다.</small></div></div></article>
+   <article class="card full"><div class="pv" style="justify-content:flex-start"><div class="tbl"><table class="ks wxday"><thead><tr><th>날짜</th><th>날씨</th><th class="r">최저</th><th class="r">최고</th><th class="r">평균</th><th class="r">강수량</th><th class="r">습도</th><th class="r">최대 풍속</th><th class="r">최대 파고${sea0.name?' ('+esc(sea0.name.replace(' 앞바다',''))+')':''}</th><th class="r">수온</th></tr></thead><tbody>
+     ${P.daily.slice().reverse().map(o=>{const sd=sea0.daily.find(x=>x.d===o.d)||{};return `<tr><td><b>${wday(o.d)}</b></td><td>${icw(o.sky)}${esc(o.text||'—')}</td><td class="r num">${wv(o.tmin)}℃</td><td class="r num">${wv(o.tmax)}℃</td><td class="r num">${wv(o.tmean)}℃</td><td class="r num">${wv(o.precip)} mm</td><td class="r num">${wv(o.rh,0)}%</td><td class="r num">${wv(o.wind)} m/s</td><td class="r num">${sd.wavemax!=null?wv(sd.wavemax,1)+' m':'—'}</td><td class="r num">${sd.sst!=null?wv(sd.sst)+'℃':'—'}</td></tr>`;}).join('')}</tbody></table></div></div>
+    <div class="meta"><span class="n">04</span><div><b>일별 자료 · ${esc(P.name)}</b><small>최근 날짜가 위입니다. 엑셀 내려받기에는 13곳 모두 들어갑니다.</small></div></div></article>
+  </div>
+  <p class="foot">출처: ${esc(h.src||'')} — ${esc(h.note||'')} 좌표(추정 — 항만 일대): ${esc(P.name)} ${P.lat}, ${P.lon}${S.map(s=>` · ${esc(s.name)} ${s.lat}, ${s.lon}`).join('')}.</p>`;
+  wxCtlBind();
+}
+/* 엑셀 내려받기 — 보이는 방식(예보/지난 날씨)의 13곳 전체 */
+function wxExport(){
+  const H=a=>a.map(v=>({v,s:XL.H})),n1=v=>v==null?null:{v:Math.round(v*10)/10,s:XL.N1},n2=v=>v==null?null:{v:Math.round(v*100)/100,s:XL.N2},n0=v=>v==null?null:{v:Math.round(v),s:XL.N0},T=t=>[{v:t,s:XL.T}];
+  const S=[],now=new Date(),stampTxt=`${ymd(now)} ${hhmm(now)}`;let name;
+  if(WXS.mode==='hist'){
+    const h=WXHD;if(!h){toast('지난 날씨를 먼저 불러와 주세요','warn');return;}
+    S.push({name:'조건·출처',cols:[18,100],rows:[T('Blue365 날씨 · 지난 날씨'),[],H(['항목','내용']),['기간',`${h.from} ~ ${h.to}`],['지점',h.locs.map(L=>L.name).join(', ')],['출처',h.src],['안내',{v:h.note,s:XL.W}],['받은 시각',String(h.fetched||'').replace('T',' ')],['내려받은 시각',stampTxt],
+      ['좌표 (추정)',{v:h.locs.map(L=>`${L.name} ${L.lat},${L.lon} / `+L.seas.map(s=>`${s.name} ${s.lat},${s.lon}`).join(' / ')).join('\n'),s:XL.W}]]});
+    S.push({name:'기간 요약',cols:[12,10,10,11,10,11,11,10,11,11,11,11,14],freeze:3,rows:[T(`기간 요약 ${h.from} ~ ${h.to}`),[],H(['지점','평균 기온','최고','최고일','최저','최저일','강수 합 mm','비 온 날','평균 습도 %','최대 풍속 m/s','최대 파고 m','평균 수온','해역']),
+      ...h.locs.map(L=>{const t=wxStat(L);return [L.name,n1(t.tmean),n1(t.hi&&t.hi.tmax),t.hi?t.hi.d:'',n1(t.lo&&t.lo.tmin),t.lo?t.lo.d:'',n1(t.psum),n0(t.wet),n0(t.rh),n1(t.wind&&t.wind.wind),n1(t.wave&&t.wave.wavemax),n1(t.sst),t.sea||''];})]});
+    S.push({name:'일별',cols:[12,12,14,10,10,10,11,10,12],freeze:3,rows:[T('일별 날씨 (13곳)'),[],H(['지점','날짜','날씨','최고 ℃','최저 ℃','평균 ℃','강수 mm','습도 %','최대 풍속 m/s']),
+      ...h.locs.flatMap(L=>L.daily.map(o=>[L.name,o.d,o.text||'',n1(o.tmax),n1(o.tmin),n1(o.tmean),n1(o.precip),n0(o.rh),n1(o.wind)]))]});
+    S.push({name:'해상 일별',cols:[12,16,12,12,13,12],freeze:3,rows:[T('해상 일별 (각 항만 앞바다)'),[],H(['지점','해역','날짜','최대 파고 m','최대 파주기 s','평균 수온 ℃']),
+      ...h.locs.flatMap(L=>L.seas.flatMap(s=>s.daily.map(o=>[L.name,s.name,o.d,n2(o.wavemax),n1(o.period),n1(o.sst)])))]});
+    name=`Blue365_날씨_지난날씨_${h.from}_${h.to}.xlsx`;
+  }else{
+    const d=WXD;if(!d||!d.locs){toast('날씨 자료를 먼저 불러와 주세요','warn');return;}
+    S.push({name:'조건·출처',cols:[18,100],rows:[T('Blue365 날씨 · 예보'),[],H(['항목','내용']),['출처',d.src],['안내',{v:d.note||'',s:XL.W}],['받은 시각',String(d.fetched||'').replace('T',' ')],['내려받은 시각',stampTxt],
+      ['좌표 (추정)',{v:d.locs.map(L=>`${L.name} ${L.lat},${L.lon} / `+L.seas.map(s=>`${s.name} ${s.lat},${s.lon}`).join(' / ')).join('\n'),s:XL.W}]]});
+    S.push({name:'지금',cols:[12,14,9,9,9,11,10,10,10,16,9,10,10,11],freeze:3,rows:[T('지금 (공장·유통기지)'),[],H(['지점','날씨','기온 ℃','체감 ℃','습도 %','1시간 강수 mm','풍속 m/s','풍향','돌풍 m/s','해역','파고 m','파주기 s','수온 ℃','해상 풍속 m/s']),
+      ...d.locs.flatMap(L=>{const n=L.now||{},ss=L.seas.length?L.seas:[null];return ss.map((s,i)=>[i?'':L.name,i?'':(n.text||''),i?null:n1(n.temp),i?null:n1(n.feel),i?null:n0(n.rh),i?null:n1(n.precip),i?null:n1(n.wind),i?'':wdirTxt(n.wdir),i?null:n1(n.gust),s?s.name:'',s?n2(s.now.wave):null,s?n1(s.now.period):null,s?n1(s.now.sst):null,s?n1(s.now.wind):null]);})]});
+    S.push({name:'시간별',cols:[12,17,14,9,9,10,11,10],freeze:3,rows:[T('시간별 예보 (48시간)'),[],H(['지점','시각','날씨','기온 ℃','습도 %','강수 mm','강수확률 %','풍속 m/s']),
+      ...d.locs.flatMap(L=>L.hourly.map(o=>[L.name,o.t.replace('T',' '),o.text||'',n1(o.temp),n0(o.rh),n1(o.precip),n0(o.pop),n1(o.wind)]))]});
+    S.push({name:'일별 예보',cols:[12,12,14,9,9,10,11,12],freeze:3,rows:[T('일별 예보'),[],H(['지점','날짜','날씨','최저 ℃','최고 ℃','강수 mm','강수확률 %','최대 풍속 m/s']),
+      ...d.locs.flatMap(L=>L.daily.map(o=>[L.name,o.d,o.text||'',n1(o.tmin),n1(o.tmax),n1(o.precip),n0(o.pop),n1(o.wind)]))]});
+    S.push({name:'해상 시간별',cols:[12,16,17,10,10,11],freeze:3,rows:[T('해상 시간별 (48시간)'),[],H(['지점','해역','시각','파고 m','파주기 s','풍속 m/s']),
+      ...d.locs.flatMap(L=>L.seas.flatMap(s=>s.hourly.map(o=>[L.name,s.name,o.t.replace('T',' '),n2(o.wave),n1(o.period),n1(o.wind)])))]});
+    S.push({name:'해상 일별',cols:[12,16,12,12,13],freeze:3,rows:[T('해상 일별 예보'),[],H(['지점','해역','날짜','최대 파고 m','최대 풍속 m/s']),
+      ...d.locs.flatMap(L=>L.seas.flatMap(s=>s.daily.map(o=>[L.name,s.name,o.d,n2(o.wavemax),n1(o.wind)])))]});
+    name=`Blue365_날씨_예보_${ymd(now)}_${hhmm(now).replace(':','')}.xlsx`;
+  }
+  saveBlob(xlsxBook(S),name);toast(`${name} 를 내려받았습니다`,'ok');
 }
 /* 48시간 기온(선)·강수(막대) */
 function wxChart(H){
@@ -3102,6 +3240,7 @@ function renderWeather(){
   const el=$('#weather');if(!el)return;
   if(!SERVER&&!WXS.ready){el.innerHTML=`<div class="headline"><div><div class="eb">날씨</div><h1>날씨 자료를 <em>불러오는 중</em>입니다</h1><p>팀 공유 서버에 연결하는 중입니다.</p></div></div>`;return;}
   if(!SERVER){el.innerHTML=`<div class="headline"><div><div class="eb">날씨</div><h1>날씨는 <em>팀 공유 서버 화면</em>에서<br>볼 수 있습니다.</h1><p>서버(server.py)가 30분마다 기상 자료를 받아 두고, 화면은 그 자료를 보여 줍니다. 이 PC에서 파일로 연 화면이나 claude.ai 화면은 외부 날씨 서비스에 직접 접속하지 않습니다.</p></div></div>`;return;}
+  if(WXS.mode==='hist')return renderWxHist(el);
   const d=WXD;
   if(!d||!d.locs){el.innerHTML=`<div class="headline"><div><div class="eb">날씨</div><h1>${WXS.err?'날씨 자료를 <em>받지 못했습니다</em>':'날씨 자료를 <em>불러오는 중</em>입니다'}</h1><p>${esc(WXS.err||(d&&!d.locs?'서버(server.py)가 예전 버전입니다. 새 server.py로 바꾸고 서버를 다시 켜 주세요.':'잠시만 기다려 주세요.'))}</p></div></div>`;if(!WXS.err&&!d)pullWeather();return;}
   const locs=d.locs,P=locs.find(x=>x.id===WXS.loc)||locs[0],N=P.now||{},S=P.seas||[],D=P.daily||[],td=D[0]||{},fetched=d.fetched?new Date(d.fetched):null;
@@ -3122,8 +3261,8 @@ function renderWeather(){
   el.innerHTML=`
   ${d.trial||d.note?`<div class="banner">${ic_('info')}${esc(d.trial?'시범용 날씨 자료':'안내')}<span>${esc(d.note||'')}</span></div>`:''}
   <div class="headline"><div><div class="eb">날씨 · ${esc(d.src||'')} · 받은 시각 ${fetched?stamp(fetched):'-'}</div><h1>${l1}<br>${l2}</h1><p>오늘 ${wv(td.tmin)} ~ ${wv(td.tmax)}℃ · 강수 ${wv(td.precip)} mm (확률 ${wv(td.pop,0)}%) · 습도 ${wv(N.rh,0)}% · 서버가 30분마다 새로 받습니다.</p></div>
-   <div class="xbtns"><button type="button" class="btn ghost" id="wxRe">${ic_('rotR')}새로 고침</button></div></div>
-  <div class="wxloc" role="tablist" aria-label="지점">${locs.map((L,i)=>`${i===1?'<span class="sep" aria-hidden="true"></span>':''}<button type="button" role="tab" aria-selected="${L.id===P.id}" class="${L.id===P.id?'on':''}" data-wxloc="${L.id}">${esc(L.name)}</button>`).join('')}</div>
+</div>
+  ${wxCtlHTML()}${wxLocChips(locs,P)}
   <div class="krow">${kpiHTML(cards)}</div>
   <div class="grid">
    <article class="card full"><div class="pv" style="justify-content:flex-start"><div class="tbl"><table class="ks wxall"><thead><tr><th>지점</th><th>날씨</th><th class="r">기온</th><th class="r">습도</th><th class="r">1시간 강수</th><th class="r">오늘 강수확률</th><th class="r">바람</th><th class="r">파고</th><th class="r">48시간 최대 파고</th><th class="r">48시간 강수</th></tr></thead><tbody>${locs.map(allRow).join('')}</tbody></table></div></div>
@@ -3141,9 +3280,7 @@ function renderWeather(){
     <div class="meta"><span class="n">06</span><div><b>${D.length}일 예보 · ${esc(P.name)}</b><small>날씨는 낮 12시 기준(없으면 그날 첫 예보). ${d.source==='kma'?'기상청 단기예보는 약 3일 치입니다.':''}</small></div></div></article>
   </div>
   <p class="foot">출처: ${esc(d.src||'')}${d.source==='openmeteo'?' — 무료 API는 비상업 용도 한정(open-meteo.com/en/terms), 시범용입니다. 정식 사용은 서버 폴더의 날씨설정.bat 으로 기상청(공공데이터포털 ‘기상청_단기예보 조회서비스’) 인증키를 넣으세요.':''} 좌표(추정 — 항만 일대): ${esc(P.name)} ${P.lat}, ${P.lon}${S.map(s=>` · ${esc(s.name)} ${s.lat}, ${s.lon}`).join('')}. 예보는 참고 자료이며 실제와 다를 수 있습니다.</p>`;
-  const rb=$('#wxRe');if(rb)rb.onclick=()=>{WXS.at=0;pullWeather();toast('날씨를 다시 불러옵니다','act');};
-  const pick=id=>{WXS.loc=id;try{localStorage.setItem('b365-wx-loc',id);}catch(e){}renderWeather();};
-  $$('#weather [data-wxloc]').forEach(b=>{b.onclick=()=>pick(b.dataset.wxloc);if(b.tagName==='TR')b.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();pick(b.dataset.wxloc);}};});
+  wxCtlBind();
 }
 const ic_=(n,c)=>ic(n,c);
 const LOADING_CARGO=/B\/K|C\/K|C\/P|시멘트|클링커/i;   // 선적 화물 (나머지 유연탄·Pet-coke·석고·슬래그 등은 하역)
@@ -3885,7 +4022,7 @@ async function handleFiles(list){
 function statHTML(){
   const m=QMETA||{};
   let h=`<div class="stat"><div class="row"><span>지금 분석값</span>${m.source==='embedded'?'<span class="badge s-idle">내장 기본 데이터</span>':SERVER?'<span class="badge s-act">팀 공유 데이터</span>':'<span class="badge s-act">올린 파일 (이 PC)</span>'}</div>`;
-  h+=`<div class="row"><span>화면 버전</span><b class="num">2026-12-03 08:00</b></div>`;
+  h+=`<div class="row"><span>화면 버전</span><b class="num">2026-12-03 08:16</b></div>`;
   h+=`<div class="row"><span>파일</span><b>${esc(m.fileName||'-')}</b></div><div class="row"><span>기간</span><b>${QD&&QD.from?QD.from+' ~ '+QD.to:'-'}</b></div>`;
   {const ids=['K3','K4','K5','K6','K7','RM3','RM4','RM5','RM51','RM6','RM7'].filter(id=>E[id]&&((CFG.down||[]).some(x=>x.k===id)||QAUTO.some(a=>a.k===id)));
    if(ids.length)h+=`<div class="row"><span>가동 판단</span><b style="white-space:normal;text-align:right">${ids.map(id=>`${esc(E[id].name)} ${runWhy(id)}`).join('<br>')}</b></div>`;}
@@ -4076,7 +4213,7 @@ function setupWall(){
   if(start&&!isMobile())setWall(true);
 }
 /* 새 화면 버전 자동 반영: 서버의 화면 파일이 바뀌면 스스로 다시 엽니다 (상황판은 새로고침할 사람이 없으므로) */
-const BUILD='2026-12-03 08:00';
+const BUILD='2026-12-03 08:16';
 function checkPageVersion(s){
   if(!s||!s.page||BUILD.indexOf('B365_BUILD')>=0||s.page===BUILD)return;
   let tried=null;try{tried=sessionStorage.getItem('b365-reload');}catch(e){}
@@ -4346,6 +4483,10 @@ function buildXlsx(D){
     ['모듈 계산식','LSF = CaO/(2.8SiO2+1.18Al2O3+0.65Fe2O3)×100, SM = SiO2/(Al2O3+Fe2O3), IM = Al2O3/Fe2O3, C3S는 LIMS 계산값 (Bogue 4.071CaO−7.600SiO2−6.718Al2O3−1.430Fe2O3, SO3·f-CaO 보정 없음)'],
     ['기간 평균','QMS 일평균의 기간 평균 (출하 시멘트는 로트 평균, 채취일 기준)'],['KS 판정','로트마다 판정. ‘추정’ 기준은 KS L 5201 원문과 대조하지 않은 값이므로 확정 판정이 아님'],
     ['주의',`${D.virt?'생산량·가동률은 가상값입니다. ':''}사내 기준은 예시값일 수 있습니다. 분석 시트의 0·빈칸은 미시험(결과 안 나옴), 음수는 무효로 봅니다.`]]});
+  return xlsxBook(S);
+}
+/* 시트 목록 → .xlsx (경영진 요약·날씨 공용) */
+function xlsxBook(S){
   const REL='http://schemas.openxmlformats.org/officeDocument/2006/relationships',files=[
     ['[Content_Types].xml',`${XH}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${S.map((_,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>`],
     ['_rels/.rels',`${XH}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${REL}/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
