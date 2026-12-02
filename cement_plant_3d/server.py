@@ -1014,243 +1014,299 @@ def yard_watch_loop(spec: str, every: int) -> None:
 
 
 # ---------------------------------------------------------------------------
-# AI 질의 (관리자 전용 · Claude API) — 사내 문서(data/ai_docs) + 화면이 보낸 현재 데이터로 답함
-#   API 키는 이 PC의 data/ai.json 에만 (Windows DPAPI 암호화). 월 사용 한도(USD)를 넘으면 멈춤.
-#   가격: Anthropic 공식 API 가격 (2026-11 기준) Claude Opus 5.5 입력 $4 · 출력 $20 · 캐시 읽기 $0.20 / 100만 토큰, 캐시 쓰기 = 입력의 1.25배
+# 날씨 (삼척공장 · 삼척항/동해항 앞바다) — 서버가 30분마다 받아 두고 화면들은 /api/weather 로 읽음
+#   기상청 단기예보·초단기실황 (공공데이터포털, 인증키: 날씨설정.bat) 이 있으면 기상청, 없으면 Open-Meteo (시범용)
+#   Open-Meteo 무료 API 는 비상업 용도 한정 (open-meteo.com/en/terms) — 정식 사용은 기상청 키 또는 Open-Meteo 상용 구독
+#   좌표는 추정값 (현장 확인 필요): 공장 = 삼척시 사직동 일대, 해상 = 각 항만 동쪽 앞바다
 # ---------------------------------------------------------------------------
-AI_MODEL = "claude-opus-5-5"
-AI_PRICE = {"in": 4.0, "out": 20.0, "cr": 0.20, "cw": 5.0}
-AI_LOCK = threading.Lock()
-AI_DOC_EXT_TXT = (".md", ".txt", ".csv")
-AI_SYSTEM = """당신은 삼척 시멘트 공장의 공정·품질 전문가 ‘Blue365 AI’입니다. 원료(석회석 채광~조합원료), 소성(킬른·냉각기), 분쇄(원료밀·시멘트밀), 품질시험(XRF/XRD/f-CaO/강도)을 연결해서 생각합니다.
-규칙
-1. <현재 데이터>와 <사내 문서>에 있는 내용만 ‘사실’로 씁니다. 수치마다 출처(데이터 항목과 시각, 또는 문서 이름)를 붙입니다.
-2. 데이터·문서에 없는 내용은 ‘추정’ 또는 ‘경험칙’으로 표시합니다. 모르면 모른다고 말하고, 수치를 지어내지 않습니다.
-3. 품질 이상·공정 문제 질문은 ① 현상 정의와 정량화 ② 원인 후보를 화학/원료/공정/설비/시험오차 5개 축으로 가능성 순위 ③ 원인별 확인 방법(어떤 데이터·시험) ④ 단기 조치와 근본 대책 구분 ⑤ KS L 5201·사내 관리기준 대비 평가 순서로 답합니다.
-4. KS 기준 중 ok=false(원문 대조 전 추정 기준)는 ‘미달’로 단정하지 않습니다.
-5. 데이터에서 ‘가상’으로 표시된 값(생산량·운전값 등)은 근거로 쓰지 않습니다.
-6. 설비 조작을 직접 지시하지 않고, 담당자 확인이 필요한 권고로 씁니다.
-7. 한국어로, 경영진도 이해할 수 있게 결론을 먼저 쓰고, 표는 간결하게 씁니다."""
+WX_POINTS = {
+    "plant": {"name": "삼척공장", "lat": 37.432, "lon": 129.170},
+    "sc": {"name": "삼척항 앞바다", "lat": 37.440, "lon": 129.270},
+    "dh": {"name": "동해항 앞바다", "lat": 37.500, "lon": 129.200},
+}
+WX = {"data": None, "at": 0.0, "err": "", "lock": threading.Lock()}
+WX_TTL = 30 * 60
+kst_now = lambda: dt.datetime.now(dt.timezone(dt.timedelta(hours=9))).replace(tzinfo=None)   # 서버 PC 시간대와 무관하게 한국 시각
 
 
-class AIError(Exception):
-    pass
+def wx_cfg_path() -> Path:
+    return STORE.dir / "weather.json"
 
 
-def ai_cfg_path() -> Path:
-    return STORE.dir / "ai.json"
-
-
-def ai_usage_path() -> Path:
-    return STORE.dir / "ai_usage.json"
-
-
-def ai_docs_dir() -> Path:
-    return STORE.dir / "ai_docs"
-
-
-def ai_cfg_read() -> dict:
-    p = ai_cfg_path()
-    if not p.exists():
-        return {}
+def wx_key():
+    """기상청(공공데이터포털) 인증키 — data/weather.json (Windows: 이 PC·이 사용자만 풀리게 암호화)"""
     try:
-        c = json.loads(p.read_text(encoding="utf-8"))
+        c = json.loads(wx_cfg_path().read_text("utf-8"))
+        raw = base64.b64decode(c.get("k", "") or "")
+        if c.get("kProt") == "dpapi":
+            raw = _dpapi(raw, False) or b""
+        return raw.decode("utf-8").strip() or None
     except (OSError, ValueError):
-        return {}
-    raw = base64.b64decode(c.get("k", "") or "")
-    if c.get("kProt") == "dpapi":
-        dec = _dpapi(raw, False)
-        if dec is None:
-            raise AIError("저장된 API 키를 풀 수 없습니다 (다른 PC·다른 Windows 사용자). AI설정.bat 으로 다시 저장하세요")
-        raw = dec
-    c["key"] = raw.decode("utf-8")
-    return c
-
-
-def ai_cfg_write(c: dict) -> None:
-    c = dict(c)
-    k = c.pop("key", "").encode("utf-8")
-    enc = _dpapi(k, True)
-    c["k"] = base64.b64encode(enc if enc is not None else k).decode()
-    c["kProt"] = "dpapi" if enc is not None else "none"
-    p = ai_cfg_path()
-    p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps(c, ensure_ascii=False, indent=1), encoding="utf-8")
-    try:
-        os.chmod(p, 0o600)
-    except OSError:
-        pass
-
-
-def ai_usage_read() -> dict:
-    try:
-        d = json.loads(ai_usage_path().read_text("utf-8"))
-        return d if isinstance(d, dict) else {}
-    except (OSError, ValueError):
-        return {}
-
-
-def ai_sdk():
-    try:
-        import anthropic  # 선택 설치 (AI설정.bat 이 pip install anthropic)
-        return anthropic
-    except ImportError:
         return None
 
 
-def ai_status() -> dict:
-    """화면에 알릴 AI 상태 (비밀 없음)"""
-    if not ai_cfg_path().exists():
-        return {"ready": False, "why": "AI설정.bat 으로 API 키를 저장하지 않음"}
-    if ai_sdk() is None:
-        return {"ready": False, "why": "anthropic 패키지 없음 — AI설정.bat 실행"}
+def _wx_get(url: str, timeout=20):
+    import urllib.request
+    req = urllib.request.Request(url, headers={"User-Agent": "Blue365-weather/1.0", "Accept": "application/json"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read().decode("utf-8"))
+
+
+WMO_KO = {0: ("clear", "맑음"), 1: ("clear", "대체로 맑음"), 2: ("cloud", "구름 조금"), 3: ("overcast", "흐림"),
+          45: ("fog", "안개"), 48: ("fog", "안개"), 51: ("rain", "약한 이슬비"), 53: ("rain", "이슬비"), 55: ("rain", "강한 이슬비"),
+          56: ("rain", "어는 이슬비"), 57: ("rain", "어는 이슬비"), 61: ("rain", "약한 비"), 63: ("rain", "비"), 65: ("rain", "강한 비"),
+          66: ("rain", "어는 비"), 67: ("rain", "어는 비"), 71: ("snow", "약한 눈"), 73: ("snow", "눈"), 75: ("snow", "강한 눈"),
+          77: ("snow", "싸락눈"), 80: ("rain", "소나기"), 81: ("rain", "소나기"), 82: ("rain", "강한 소나기"), 85: ("snow", "소낙눈"),
+          86: ("snow", "강한 소낙눈"), 95: ("storm", "뇌우"), 96: ("storm", "우박 동반 뇌우"), 99: ("storm", "우박 동반 뇌우")}
+
+
+def _wmo(c):
     try:
-        c = ai_cfg_read()
-    except AIError as e:
-        return {"ready": False, "why": str(e)}
-    m = ai_usage_read().get(dt.date.today().strftime("%Y-%m"), {})
-    return {"ready": bool(c.get("key")), "why": "" if c.get("key") else "API 키 없음", "model": AI_MODEL,
-            "cap": c.get("cap"), "used": round(m.get("usd", 0), 2), "n": m.get("n", 0),
-            "docs": len([p for p in ai_docs_dir().glob("*") if p.suffix.lower() in AI_DOC_EXT_TXT + (".pdf",)]) if ai_docs_dir().is_dir() else 0}
+        return WMO_KO.get(int(c), ("cloud", "—"))
+    except (TypeError, ValueError):
+        return ("cloud", "—")
 
 
-def ai_docs():
-    """사내 문서: .md·.txt·.csv(최대 40만 자) → 시스템 프롬프트, .pdf(최대 8MB) → 문서 블록"""
-    d, txt, pdfs, names, tot, pb = ai_docs_dir(), [], [], [], 0, 0
-    if not d.is_dir():
-        return "", [], []
-    for p in sorted(d.iterdir()):
-        ext = p.suffix.lower()
+def _r(v, n=1):
+    try:
+        return None if v is None else round(float(v), n)
+    except (TypeError, ValueError):
+        return None
+
+
+def wx_openmeteo() -> dict:
+    from urllib.parse import urlencode
+    P, now_h = WX_POINTS, kst_now().strftime("%Y-%m-%dT%H:00")
+    base = {"timezone": "Asia/Seoul", "forecast_days": 7, "wind_speed_unit": "ms"}
+    pl = P["plant"]
+    f = _wx_get("https://api.open-meteo.com/v1/forecast?" + urlencode(dict(base, latitude=pl["lat"], longitude=pl["lon"],
+        current="temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m",
+        hourly="temperature_2m,relative_humidity_2m,precipitation,precipitation_probability,weather_code,wind_speed_10m",
+        daily="weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max")))
+    c, H, D = f["current"], f["hourly"], f["daily"]
+    k = _wmo(c.get("weather_code"))
+    i0 = next((i for i, t in enumerate(H["time"]) if t >= now_h), 0)
+    plant = {"name": pl["name"], "lat": pl["lat"], "lon": pl["lon"],
+             "now": {"t": c["time"], "temp": _r(c.get("temperature_2m")), "feel": _r(c.get("apparent_temperature")), "rh": _r(c.get("relative_humidity_2m"), 0),
+                     "precip": _r(c.get("precipitation")), "wind": _r(c.get("wind_speed_10m")), "wdir": _r(c.get("wind_direction_10m"), 0),
+                     "gust": _r(c.get("wind_gusts_10m")), "sky": k[0], "text": k[1]},
+             "hourly": [{"t": H["time"][i], "temp": _r(H["temperature_2m"][i]), "rh": _r(H["relative_humidity_2m"][i], 0), "precip": _r(H["precipitation"][i]),
+                         "pop": _r(H["precipitation_probability"][i], 0), "wind": _r(H["wind_speed_10m"][i]), "sky": _wmo(H["weather_code"][i])[0], "text": _wmo(H["weather_code"][i])[1]}
+                        for i in range(i0, min(i0 + 48, len(H["time"])))],
+             "daily": [{"d": D["time"][i], "tmin": _r(D["temperature_2m_min"][i]), "tmax": _r(D["temperature_2m_max"][i]), "precip": _r(D["precipitation_sum"][i]),
+                        "pop": _r(D["precipitation_probability_max"][i], 0), "wind": _r(D["wind_speed_10m_max"][i]), "sky": _wmo(D["weather_code"][i])[0], "text": _wmo(D["weather_code"][i])[1]}
+                       for i in range(len(D["time"]))]}
+    seas = []
+    for sid in ("sc", "dh"):
+        sp = P[sid]
+        m = _wx_get("https://marine-api.open-meteo.com/v1/marine?" + urlencode({"latitude": sp["lat"], "longitude": sp["lon"], "timezone": "Asia/Seoul", "forecast_days": 7,
+            "current": "wave_height,wave_direction,wave_period,sea_surface_temperature", "hourly": "wave_height,wave_period,wave_direction", "daily": "wave_height_max"}))
+        w = _wx_get("https://api.open-meteo.com/v1/forecast?" + urlencode(dict(base, latitude=sp["lat"], longitude=sp["lon"],
+            current="wind_speed_10m,wind_direction_10m", hourly="wind_speed_10m", daily="wind_speed_10m_max")))
+        mc, mh, md_, wh = m["current"], m["hourly"], m["daily"], w["hourly"]
+        wi = {t: v for t, v in zip(wh["time"], wh["wind_speed_10m"])}
+        j0 = next((i for i, t in enumerate(mh["time"]) if t >= now_h), 0)
+        wdd = {d: v for d, v in zip(w["daily"]["time"], w["daily"]["wind_speed_10m_max"])}
+        seas.append({"id": sid, "name": sp["name"], "lat": sp["lat"], "lon": sp["lon"],
+                     "now": {"t": mc["time"], "wave": _r(mc.get("wave_height"), 2), "wdir": _r(mc.get("wave_direction"), 0), "period": _r(mc.get("wave_period")),
+                             "sst": _r(mc.get("sea_surface_temperature")), "wind": _r(w["current"].get("wind_speed_10m")), "windDir": _r(w["current"].get("wind_direction_10m"), 0)},
+                     "hourly": [{"t": mh["time"][i], "wave": _r(mh["wave_height"][i], 2), "period": _r(mh["wave_period"][i]), "wind": _r(wi.get(mh["time"][i]))}
+                                for i in range(j0, min(j0 + 48, len(mh["time"])))],
+                     "daily": [{"d": d, "wavemax": _r(v, 2), "wind": _r(wdd.get(d))} for d, v in zip(md_["time"], md_["wave_height_max"])]})
+    return {"source": "openmeteo", "src": "Open-Meteo (open-meteo.com · 데이터 CC BY 4.0)", "trial": True,
+            "note": "Open-Meteo 무료 API는 비상업 용도 한정입니다 — 시범용. 정식 사용은 날씨설정.bat 으로 기상청 인증키를 넣으세요.", "plant": plant, "seas": seas}
+
+
+def kma_grid(lat: float, lon: float):
+    """위경도 → 기상청 동네예보 격자 (LCC, 기상청 격자 변환 공식)"""
+    import math
+    RE, GRID, SLAT1, SLAT2, OLON, OLAT, XO, YO = 6371.00877, 5.0, 30.0, 60.0, 126.0, 38.0, 43, 136
+    DEG = math.pi / 180.0
+    re_, s1, s2, olon, olat = RE / GRID, SLAT1 * DEG, SLAT2 * DEG, OLON * DEG, OLAT * DEG
+    sn = math.log(math.cos(s1) / math.cos(s2)) / math.log(math.tan(math.pi * .25 + s2 * .5) / math.tan(math.pi * .25 + s1 * .5))
+    sf = math.pow(math.tan(math.pi * .25 + s1 * .5), sn) * math.cos(s1) / sn
+    ro = re_ * sf / math.pow(math.tan(math.pi * .25 + olat * .5), sn)
+    ra = re_ * sf / math.pow(math.tan(math.pi * .25 + lat * DEG * .5), sn)
+    th = lon * DEG - olon
+    th = th - 2 * math.pi if th > math.pi else th + 2 * math.pi if th < -math.pi else th
+    th *= sn
+    return int(math.floor(ra * math.sin(th) + XO + .5)), int(math.floor(ro - ra * math.cos(th) + YO + .5))
+
+
+def _kma_num(v):
+    """단기예보 값 문자열 → 숫자 ('강수없음'=0, '1mm 미만'=0.5, '30.0~50.0mm'=30, '50.0mm 이상'=50)"""
+    s = str(v or "").strip()
+    if not s or s in ("강수없음", "적설없음"):
+        return 0.0
+    if "미만" in s:
+        return 0.5
+    m = re.search(r"-?\d+(\.\d+)?", s)
+    return float(m.group(0)) if m else None
+
+
+def _kma_sky(sky, pty):
+    p = str(pty or "0")
+    if p in ("1", "4", "5"):
+        return ("rain", {"1": "비", "4": "소나기", "5": "빗방울"}[p])
+    if p in ("2", "6"):
+        return ("snow", "비/눈")
+    if p in ("3", "7"):
+        return ("snow", "눈")
+    return {"1": ("clear", "맑음"), "3": ("cloud", "구름 많음"), "4": ("overcast", "흐림")}.get(str(sky or ""), ("cloud", "—"))
+
+
+def _kma_call(key: str, op: str, nx: int, ny: int, bd: str, bt: str, rows=1000):
+    from urllib.parse import quote as q
+    k = key if "%" in key else q(key, safe="")
+    url = (f"https://apis.data.go.kr/1360000/VilageFcstInfoService_2.0/{op}?serviceKey={k}&pageNo=1&numOfRows={rows}"
+           f"&dataType=JSON&base_date={bd}&base_time={bt}&nx={nx}&ny={ny}")
+    j = _wx_get(url)
+    h = (j.get("response") or {}).get("header") or {}
+    if str(h.get("resultCode")) != "00":
+        raise ValueError(f"기상청 응답 {h.get('resultCode')} {h.get('resultMsg')}")
+    it = (((j["response"].get("body") or {}).get("items") or {}).get("item")) or []
+    return it if isinstance(it, list) else [it]
+
+
+def _kma_bases(now: dt.datetime):
+    """단기예보 발표(02·05·…·23시, 10분 뒤 제공) · 초단기실황(매시 정시, 40분 뒤 제공) 기준 시각"""
+    t = now - dt.timedelta(minutes=10)
+    hs = [h for h in (2, 5, 8, 11, 14, 17, 20, 23) if h <= t.hour]
+    vb = (t.date(), max(hs)) if hs else ((t - dt.timedelta(days=1)).date(), 23)
+    u = now - dt.timedelta(minutes=40)
+    return (vb[0].strftime("%Y%m%d"), f"{vb[1]:02d}00"), (u.strftime("%Y%m%d"), u.strftime("%H00"))
+
+
+def wx_kma(key: str) -> dict:
+    now = kst_now()
+    (vd, vt), (ud, ut) = _kma_bases(now)
+    P = WX_POINTS
+
+    def fc(pt):
+        nx, ny = kma_grid(pt["lat"], pt["lon"])
+        by = {}
+        for it in _kma_call(key, "getVilageFcst", nx, ny, vd, vt):
+            by.setdefault(f"{it['fcstDate']}{it['fcstTime']}", {})[it["category"]] = it["fcstValue"]
+        return (nx, ny), by
+
+    (gx, gy), V = fc(P["plant"])
+    N = {it["category"]: it["obsrValue"] for it in _kma_call(key, "getUltraSrtNcst", gx, gy, ud, ut, 60)}
+    nowk = now.strftime("%Y%m%d%H00")
+    keys = sorted(k for k in V if k >= nowk)
+    iso = lambda k: f"{k[:4]}-{k[4:6]}-{k[6:8]}T{k[8:10]}:{k[10:12]}"
+    cur = V.get(keys[0], {}) if keys else {}
+    sk = _kma_sky(cur.get("SKY"), N.get("PTY") or cur.get("PTY"))
+    hourly = []
+    for k in keys[:48]:
+        v = V[k]
+        s = _kma_sky(v.get("SKY"), v.get("PTY"))
+        hourly.append({"t": iso(k), "temp": _r(_kma_num(v.get("TMP"))), "rh": _r(_kma_num(v.get("REH")), 0), "precip": _r(_kma_num(v.get("PCP"))),
+                       "pop": _r(_kma_num(v.get("POP")), 0), "wind": _r(_kma_num(v.get("WSD"))), "sky": s[0], "text": s[1]})
+    days = {}
+    for k in sorted(V):
+        d = days.setdefault(k[:8], {"t": [], "p": 0.0, "pop": 0, "w": 0.0, "tmn": None, "tmx": None, "sk": []})
+        v = V[k]
+        if v.get("TMP") is not None:
+            d["t"].append(_kma_num(v["TMP"]))
+        d["p"] += _kma_num(v.get("PCP")) or 0
+        d["pop"] = max(d["pop"], _kma_num(v.get("POP")) or 0)
+        d["w"] = max(d["w"], _kma_num(v.get("WSD")) or 0)
+        if v.get("TMN") is not None:
+            d["tmn"] = _kma_num(v["TMN"])
+        if v.get("TMX") is not None:
+            d["tmx"] = _kma_num(v["TMX"])
+        if k[8:10] == "12" or not d["sk"]:
+            d["sk"] = list(_kma_sky(v.get("SKY"), v.get("PTY")))
+    daily = [{"d": f"{d[:4]}-{d[4:6]}-{d[6:]}", "tmin": _r(x["tmn"] if x["tmn"] is not None else min(x["t"] or [0])), "tmax": _r(x["tmx"] if x["tmx"] is not None else max(x["t"] or [0])),
+              "precip": _r(x["p"]), "pop": _r(x["pop"], 0), "wind": _r(x["w"]), "sky": x["sk"][0], "text": x["sk"][1]} for d, x in sorted(days.items()) if d >= now.strftime("%Y%m%d")]
+    plant = {"name": P["plant"]["name"], "lat": P["plant"]["lat"], "lon": P["plant"]["lon"], "grid": [gx, gy],
+             "now": {"t": f"{ud[:4]}-{ud[4:6]}-{ud[6:]}T{ut[:2]}:00", "temp": _r(_kma_num(N.get("T1H"))), "feel": None, "rh": _r(_kma_num(N.get("REH")), 0),
+                     "precip": _r(_kma_num(N.get("RN1"))), "wind": _r(_kma_num(N.get("WSD"))), "wdir": _r(_kma_num(N.get("VEC")), 0), "gust": None, "sky": sk[0], "text": sk[1]},
+             "hourly": hourly, "daily": daily}
+    seas = []
+    for sid in ("sc", "dh"):
+        (sx, sy), S = fc(P[sid])
+        ks = sorted(k for k in S if k >= nowk)
+        c0 = S.get(ks[0], {}) if ks else {}
+        dmax = {}
+        for k in ks:
+            d = f"{k[:4]}-{k[4:6]}-{k[6:8]}"
+            w, ws = _kma_num(S[k].get("WAV")), _kma_num(S[k].get("WSD"))
+            o = dmax.setdefault(d, {"d": d, "wavemax": None, "wind": None})
+            if w is not None:
+                o["wavemax"] = max(o["wavemax"] or 0, w)
+            if ws is not None:
+                o["wind"] = max(o["wind"] or 0, ws)
+        seas.append({"id": sid, "name": P[sid]["name"], "lat": P[sid]["lat"], "lon": P[sid]["lon"], "grid": [sx, sy],
+                     "now": {"t": iso(ks[0]) if ks else None, "wave": _r(_kma_num(c0.get("WAV")), 2), "wdir": None, "period": None, "sst": None,
+                             "wind": _r(_kma_num(c0.get("WSD"))), "windDir": _r(_kma_num(c0.get("VEC")), 0)},
+                     "hourly": [{"t": iso(k), "wave": _r(_kma_num(S[k].get("WAV")), 2), "period": None, "wind": _r(_kma_num(S[k].get("WSD")))} for k in ks[:48]],
+                     "daily": [dict(v, wavemax=_r(v["wavemax"], 2), wind=_r(v["wind"])) for v in dmax.values()]})
+    return {"source": "kma", "src": f"기상청 단기예보·초단기실황 (공공데이터포털) · 발표 {vd[4:6]}/{vd[6:]} {vt[:2]}시", "trial": False,
+            "note": "기상청 단기예보는 약 3일 치입니다. 파주기·수온은 단기예보에 없어 표시하지 않습니다.", "plant": plant, "seas": seas}
+
+
+def wx_get(force=False) -> dict:
+    """캐시된 날씨 (30분, 실패 뒤 10분). 동시에 여러 화면이 불러도 한 번만 받음"""
+    age = time.time() - WX["at"]
+    if not force and WX["data"] and age < WX_TTL:
+        return WX["data"]
+    if not force and WX["err"] and age < 600:
+        return WX["data"] or {"error": WX["err"]}
+    with WX["lock"]:
+        if not force and time.time() - WX["at"] < 5:
+            return WX["data"] or {"error": WX["err"]}
+        key = wx_key()
         try:
-            if ext in AI_DOC_EXT_TXT:
-                raw = p.read_bytes()
-                for enc in ("utf-8-sig", "cp949"):
-                    try:
-                        t = raw.decode(enc)
-                        break
-                    except UnicodeDecodeError:
-                        t = None
-                if t is None or tot + len(t) > 400_000:
-                    continue
-                tot += len(t)
-                txt.append(f'<문서 이름="{p.name}">\n{t}\n</문서>')
-                names.append(p.name)
-            elif ext == ".pdf":
-                b = p.read_bytes()
-                if pb + len(b) > 8 * 1024 * 1024:
-                    continue
-                pb += len(b)
-                pdfs.append({"type": "document", "title": p.name, "source": {"type": "base64", "media_type": "application/pdf", "data": base64.b64encode(b).decode()}})
-                names.append(p.name)
-        except OSError:
-            continue
-    return "\n\n".join(txt), pdfs, names
+            d = wx_kma(key) if key else wx_openmeteo()
+        except Exception as e:   # 기상청 실패 시 Open-Meteo 로 한 번 더
+            err = f"{'기상청' if key else 'Open-Meteo'}: {str(e)[:160]}"
+            try:
+                d = wx_openmeteo() if key else None
+                if d:
+                    d["note"] = f"기상청 자료를 받지 못해 Open-Meteo 로 표시합니다 ({err})"
+            except Exception as e2:
+                d = None
+                err += f" / Open-Meteo: {str(e2)[:120]}"
+            if not d:
+                WX.update(at=time.time(), err=err)
+                log(f"날씨 받기 실패: {err}")
+                return WX["data"] or {"error": err}
+        d["fetched"] = kst_now().isoformat(timespec="seconds")   # 한국 시각
+        WX.update(data=d, at=time.time(), err="")
+        return d
 
 
-def ai_ask(q: str, ctx: str, hist: list) -> dict:
-    an = ai_sdk()
-    if an is None:
-        raise AIError("anthropic 패키지가 없습니다 — 서버 폴더의 AI설정.bat 을 실행하세요")
-    c = ai_cfg_read()
-    if not c.get("key"):
-        raise AIError("API 키가 없습니다 — AI설정.bat 으로 저장하세요")
-    mon = dt.date.today().strftime("%Y-%m")
-    used = ai_usage_read().get(mon, {}).get("usd", 0)
-    cap = c.get("cap")
-    if cap and used >= cap:
-        raise AIError(f"이번 달 AI 사용 한도 ${cap}에 도달했습니다 (사용 ${used:.2f}). AI설정.bat 에서 한도를 바꿀 수 있습니다")
-    doc_txt, pdfs, names = ai_docs()
-    system = [{"type": "text", "text": AI_SYSTEM}]
-    if doc_txt:
-        system.append({"type": "text", "text": "<사내 문서>\n" + doc_txt + "\n</사내 문서>"})
-    system[-1]["cache_control"] = {"type": "ephemeral"}   # 규칙·문서는 매번 같아 캐시 (다시 읽으면 입력 비용 약 1/20)
-    msgs = []
-    if pdfs:
-        pdfs[-1]["cache_control"] = {"type": "ephemeral"}
-        msgs += [{"role": "user", "content": pdfs + [{"type": "text", "text": "위 PDF는 <사내 문서>입니다."}]},
-                 {"role": "assistant", "content": "사내 문서를 확인했습니다."}]
-    for h in hist[-6:]:
-        msgs.append({"role": "assistant" if h.get("role") == "assistant" else "user", "content": str(h.get("content", ""))[:8000] or "-"})
-    msgs.append({"role": "user", "content": f"<현재 데이터>\n{ctx}\n</현재 데이터>\n\n질문: {q}"})
-    cl = an.Anthropic(api_key=c["key"], timeout=300.0, max_retries=2)
-    kw = dict(model=AI_MODEL, max_tokens=8000, system=system, messages=msgs)
-    try:
-        try:   # 정책상 거절되면 서버가 다른 모델로 이어서 답함 (server-side fallback)
-            r = cl.beta.messages.create(betas=["server-side-fallback-2026-07-01"], fallbacks="default", **kw)
-        except TypeError:   # 오래된 SDK: fallbacks 인자 없음
-            r = cl.messages.create(**kw)
-    except an.AuthenticationError:
-        raise AIError("API 키가 맞지 않습니다 — AI설정.bat 으로 다시 저장하세요")
-    except an.RateLimitError:
-        raise AIError("요청이 많아 잠시 막혔습니다. 1분 뒤 다시 시도하세요")
-    except an.APIStatusError as e:
-        raise AIError(f"AI 서버 오류 ({e.status_code}): {str(getattr(e, 'message', e))[:160]}")
-    except an.APIConnectionError:
-        raise AIError("AI 서버에 연결하지 못했습니다 (이 PC의 인터넷·방화벽 확인)")
-    if r.stop_reason == "refusal":
-        raise AIError("AI가 이 질문에 답하지 않았습니다 (안전 정책). 질문을 바꿔 보세요")
-    text = "".join(b.text for b in r.content if getattr(b, "type", "") == "text").strip()
-    u = r.usage
-    tk = {"in": getattr(u, "input_tokens", 0) or 0, "out": getattr(u, "output_tokens", 0) or 0,
-          "cr": getattr(u, "cache_read_input_tokens", 0) or 0, "cw": getattr(u, "cache_creation_input_tokens", 0) or 0}
-    usd = sum(tk[k] * AI_PRICE[k] for k in tk) / 1e6
-    with SETTINGS_LOCK:
-        d = ai_usage_read()
-        m = d.setdefault(mon, {"n": 0, "in": 0, "out": 0, "cr": 0, "cw": 0, "usd": 0.0})
-        m["n"] += 1
-        for k in tk:
-            m[k] += tk[k]
-        m["usd"] = round(m["usd"] + usd, 4)
-        tmp = ai_usage_path().with_suffix(".tmp")
-        tmp.write_text(json.dumps(d, ensure_ascii=False), "utf-8")
-        os.replace(tmp, ai_usage_path())
-    if r.stop_reason == "max_tokens":
-        text += "\n\n(답이 길어 중간에 끊겼습니다. 질문을 나눠 주세요.)"
-    return {"answer": text or "(빈 답변)", "model": getattr(r, "model", AI_MODEL), "docs": names,
-            "usage": dict(tk, usd=round(usd, 4)), "month": {"usd": round(m["usd"], 2), "cap": cap}}
-
-
-def ai_setup() -> None:
+def wx_setup() -> None:
     import getpass
     print("=" * 56)
-    print(" Blue365 · AI 질의 설정 (관리자 전용 · Claude API)")
-    print("  API 키는 이 PC의 data/ai.json 에만 저장됩니다 (Windows: 이 PC·이 사용자만 풀 수 있게 암호화).")
-    print("  키는 https://platform.claude.com 의 API Keys 에서 만듭니다 (조직 결제 설정 필요).")
+    print(" Blue365 · 날씨 설정 (기상청 단기예보 · 공공데이터포털)")
+    print("  1) https://www.data.go.kr 로그인 → ‘기상청_단기예보 조회서비스’ 활용신청 (자동 승인, 무료)")
+    print("  2) 마이페이지 → 개발계정 → ‘일반 인증키(Decoding)’ 복사")
+    print("  키는 이 PC의 data/weather.json 에만 저장 (Windows: 이 PC·이 사용자만 풀리게 암호화). 비우고 Enter = 키 지우기(Open-Meteo 시범)")
     print("=" * 56)
-    an = ai_sdk()
-    if an is None:
-        sys.exit("anthropic 패키지가 없습니다. AI설정.bat 으로 실행하면 먼저 설치합니다 (python -m pip install anthropic).")
+    k = getpass.getpass("인증키 붙여넣기 (화면에 안 보임, 마우스 오른쪽 클릭 후 Enter): ").strip()
+    p = wx_cfg_path()
+    if not k:
+        if p.exists():
+            p.unlink()
+        print("키를 지웠습니다. Open-Meteo(시범용)로 표시합니다.")
+        return
+    print("시험 조회 중 (삼척공장 격자 초단기실황)…")
     try:
-        old = ai_cfg_read()
-    except AIError:
-        old = {}
-    print("  ※ 키는 입력해도 화면에 보이지 않습니다. 마우스 오른쪽 클릭으로 붙여넣기 후 Enter.")
-    k = getpass.getpass(f"API 키 (sk-ant-…){' [Enter = 기존 키 유지]' if old.get('key') else ''}: ").strip() or old.get("key", "")
-    if not k.startswith("sk-ant-"):
-        sys.exit("API 키는 sk-ant- 로 시작합니다. 다시 실행하세요.")
-    print("키 확인 중 (모델 정보 조회 — 요금 없음)…")
-    try:
-        an.Anthropic(api_key=k, timeout=30.0).models.retrieve(AI_MODEL)
-        print(f"  ✓ 키 확인: {AI_MODEL} 사용 가능")
-    except AttributeError:
-        print("  (이 SDK 버전은 확인 기능이 없어 건너뜀)")
-    except an.AuthenticationError:
-        sys.exit("  ✗ 키가 맞지 않습니다. 다시 실행하세요.")
-    except Exception as e:   # 네트워크 등 — 저장은 하되 알림
-        print(f"  ! 확인하지 못함: {str(e)[:160]} — 저장은 합니다")
-    cap0 = old.get("cap") or 30
-    cv = input(f"월 사용 한도 USD (넘으면 멈춤) [{cap0}]: ").strip()
-    try:
-        cap = float(cv) if cv else float(cap0)
-    except ValueError:
-        cap = float(cap0)
-    ai_cfg_write({"key": k, "cap": cap, "at": dt.datetime.now().isoformat(timespec="seconds")})
-    ai_docs_dir().mkdir(parents=True, exist_ok=True)
-    rd = ai_docs_dir() / "읽어보세요.txt"
-    if not rd.exists():
-        rd.write_text("이 폴더에 사내 문서를 넣으면 AI가 답할 때 근거로 씁니다.\n- 형식: .md .txt .csv (최대 40만 자), .pdf (합계 8MB)\n- 예: 품질 관리기준표, 공정 SOP, 설비 매뉴얼 요약, 과거 품질 이상 보고서\n- 외부(Anthropic API)로 전송되므로 사내 보안 기준상 보내도 되는 문서만 넣으세요.\n", "utf-8")
-    print(f"저장 완료 · 월 한도 ${cap:g} · 사내 문서 폴더: {ai_docs_dir()}")
-    print("서버실행.bat 을 다시 실행하면 관리자 화면의 ‘AI 질의’가 켜집니다.")
+        (ud, ut) = _kma_bases(kst_now())[1]
+        gx, gy = kma_grid(WX_POINTS["plant"]["lat"], WX_POINTS["plant"]["lon"])
+        it = _kma_call(k, "getUltraSrtNcst", gx, gy, ud, ut, 20)
+        t = next((x["obsrValue"] for x in it if x["category"] == "T1H"), "?")
+        print(f"  ✓ 기상청 응답 정상 · 격자 {gx},{gy} · 기온 {t}℃")
+    except Exception as e:
+        print(f"  ! 시험 조회 실패: {str(e)[:200]}")
+        print("    (활용신청 직후에는 1~2시간 뒤부터 동작하기도 합니다. 저장은 합니다)")
+    enc = _dpapi(k.encode("utf-8"), True)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps({"k": base64.b64encode(enc if enc is not None else k.encode()).decode(), "kProt": "dpapi" if enc is not None else "none",
+                             "at": dt.datetime.now().isoformat(timespec="seconds")}), "utf-8")
+    print("저장했습니다. 서버실행.bat 을 다시 실행하면 기상청 자료로 표시합니다.")
 
 
 def settings_path() -> Path:
@@ -1385,7 +1441,7 @@ def backup_once() -> Path | None:
         return None
     BACKUP_DIR.mkdir(parents=True, exist_ok=True)
     src = STORE.dir
-    names = [n for n in ("users.json", "settings.json", "latest.json", "sokbo.json", "sokbo_hist.json", "yard.json", "yard_hist.json", "ai_usage.json") if (src / n).exists()] + sorted(f.name for f in src.glob("audit*.log"))
+    names = [n for n in ("users.json", "settings.json", "latest.json", "sokbo.json", "sokbo_hist.json", "yard.json", "yard_hist.json") if (src / n).exists()] + sorted(f.name for f in src.glob("audit*.log"))
     if not names:
         return None
     tmp = out.with_suffix(".tmp")
@@ -1803,7 +1859,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             m = STORE.meta or {}
             return self._send(200, {"app": "blue365", "version": m.get("version"), "meta": STORE.meta,
-                                    "needKey": bool(KEY), "watch": bool(WATCH), "urls": TEAM_URLS, "auth": True, "page": page_build(), "cfg": settings_read()[1], "sokbo": sokbo_read()[1], "yard": yard_read()[1], "yardWatch": dict(YWATCH) if YWATCH["on"] else None, "ai": ai_status() if su.get("role") == "admin" else None,
+                                    "needKey": bool(KEY), "watch": bool(WATCH), "urls": TEAM_URLS, "auth": True, "page": page_build(), "cfg": settings_read()[1], "sokbo": sokbo_read()[1], "yard": yard_read()[1], "yardWatch": dict(YWATCH) if YWATCH["on"] else None,
                                     "sokboWatch": {k: SWATCH[k] for k in ("on", "folder", "every", "last", "ok", "err", "got")},
                                     "mms": dict(MMS, t=MMSV["t"]) if MMS["on"] else None})
         if path == "/api/settings":
@@ -1811,6 +1867,10 @@ class Handler(BaseHTTPRequestHandler):
                 return
             d, stamp = settings_read()
             return self._send(200, {"settings": d, "stamp": stamp})
+        if path == "/api/weather":
+            if not self._need("viewer"):
+                return
+            return self._send(200, wx_get())
         if path == "/api/yard":
             if not self._need("viewer"):
                 return
@@ -1878,30 +1938,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._sokhist(body)
         if path == "/api/yard":
             return self._yard(body)
-        if path == "/api/ai":
-            return self._ai(body)
         self._send(404, {"error": "없는 주소입니다"})
-
-    def _ai(self, b):
-        """AI 질의 — 관리자만 (API 요금이 관리자 키로 나감)"""
-        u = self._need("admin")
-        if not u:
-            return
-        q = str(b.get("q") or "").strip()[:2000]
-        ctx = str(b.get("ctx") or "")[:150_000]
-        hist = [h for h in (b.get("hist") or []) if isinstance(h, dict)][-6:]
-        if not q:
-            return self._send(400, {"error": "질문이 비어 있습니다"})
-        if not AI_LOCK.acquire(blocking=False):
-            return self._send(429, {"error": "다른 AI 질문을 처리하는 중입니다. 잠시 뒤 다시 시도하세요"})
-        try:
-            r = ai_ask(q, ctx, hist)
-        except AIError as e:
-            return self._send(400, {"error": str(e)})
-        finally:
-            AI_LOCK.release()
-        USERS.log(u["id"], "AI 질의", f"{len(q)}자 · ${r['usage']['usd']:.3f}", self.ip)
-        return self._send(200, r)
 
     def _yard(self, b):
         """원료 야드 재고 직접 입력 (편집 이상, 본인 비밀번호 다시 확인)"""
@@ -2207,7 +2244,7 @@ def main() -> None:
     ap.add_argument("--mms-map", default=str(ROOT / MMS_MAP_NAME), help=f"매칭표 엑셀 (기본: 서버 폴더의 {MMS_MAP_NAME})")
     ap.add_argument("--mms-setup", action="store_true", help="MMS 주소·아이디·비밀번호 저장 (로그인 시험 후 저장)")
     ap.add_argument("--mms-test", action="store_true", help="MMS 로그인·값 요청 형식 시험 (서버는 켜지 않음)")
-    ap.add_argument("--ai-setup", action="store_true", help="AI 질의(관리자 전용) Claude API 키·월 한도 저장")
+    ap.add_argument("--weather-setup", action="store_true", help="날씨: 기상청(공공데이터포털) 인증키 저장 — 없으면 Open-Meteo(시범)")
     a = ap.parse_args()
 
     if not PAGE.exists():
@@ -2219,8 +2256,8 @@ def main() -> None:
         return mms_setup()
     if a.mms_test:
         return mms_test(Path(a.mms_map))
-    if a.ai_setup:
-        return ai_setup()
+    if a.weather_setup:
+        return wx_setup()
     SESS_FILE = STORE.dir / "sessions.json"
     sess_load()
     BACKUP_KEEP = max(1, a.backup_keep)
@@ -2300,8 +2337,7 @@ def main() -> None:
     print(f"  공유 폴더   : {WATCH or '사용 안 함'}")
     print(f"  출하속보 폴더: {sokbo_txt}")
     print(f"  원료 야드 폴더: {yard_txt}")
-    _ai = ai_status()
-    print(f"  AI 질의     : {'사용 (관리자 전용 · ' + AI_MODEL + ' · 월 한도 $' + format(_ai.get('cap') or 0, 'g') + ' · 이번 달 $' + str(_ai.get('used')) + ' · 사내 문서 ' + str(_ai.get('docs')) + '개)' if _ai['ready'] else '사용 안 함 (' + _ai['why'] + ')'}")
+    print(f"  날씨        : {'기상청 단기예보 (인증키 저장됨)' if wx_key() else 'Open-Meteo (시범용 · 날씨설정.bat 으로 기상청 키를 넣으면 기상청)'} · 30분마다 갱신")
     print(f"  MMS 연결    : {mms_txt}")
     print("  끝내려면 Ctrl+C")
     print("=" * 56, flush=True)

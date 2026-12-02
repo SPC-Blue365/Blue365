@@ -398,38 +398,6 @@ table.ks td.r,table.ks th.r{text-align:right}
 .hb .hl b{color:var(--fg)}
 .issues{display:flex;flex-direction:column;gap:8px}
 .sol{display:flex;flex-direction:column;gap:10px;width:100%}
-.dbtn.ghost{background:var(--accent-soft);color:var(--accent)}
-.aibox{width:min(820px,100%)}
-.aieng{font-size:12.5px;color:var(--fg2);background:var(--bg);border-radius:12px;padding:10px 12px;line-height:1.55}
-.aieng b{color:var(--fg)}
-.ailog{display:flex;flex-direction:column;gap:10px;min-height:120px;max-height:52vh;overflow:auto}
-.ailog .m{border-radius:14px;padding:10px 14px;font-size:13.5px;line-height:1.6;max-width:92%;word-break:break-word}
-.ailog .m.q{align-self:flex-end;background:var(--accent-soft);color:var(--fg)}
-.ailog .m.a{align-self:flex-start;background:var(--bg)}
-.ailog .m.a h3,.ailog .m.a h4{margin:8px 0 4px;font-size:14px}
-.ailog .m.a ul,.ailog .m.a ol{margin:4px 0;padding-left:20px}
-.ailog .m.a table{border-collapse:collapse;margin:6px 0;font-size:12.5px;display:block;overflow:auto}
-.ailog .m.a td,.ailog .m.a th{border:1px solid var(--line);padding:4px 8px;text-align:left}
-.ailog .m.a th{background:var(--card)}
-.ailog .m small{display:block;color:var(--fg3);font-size:11.5px;margin-top:6px}
-.ailog .m.busy{color:var(--fg3)}
-.aiin{display:flex;gap:8px;align-items:flex-end}
-.aiin textarea{flex:1;resize:vertical;min-height:52px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;font:inherit;font-size:14px;background:var(--card);color:var(--fg)}
-.aiin .btn{height:44px}
-#aiSug{display:flex;gap:6px;flex-wrap:wrap}
-.aihd{display:flex;gap:4px;align-items:center}
-.aichip{border:0;background:var(--accent-soft);color:var(--accent);border-radius:999px;padding:5px 10px;font:inherit;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;max-width:46vw;overflow:hidden;text-overflow:ellipsis}
-.aicfg{background:var(--bg);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:10px;max-height:46vh;overflow:auto;animation:fin .2s var(--ease)}
-.aicfg .aicfgh{display:flex;justify-content:space-between;align-items:center}
-.aicfg .aieng{background:var(--card)}
-.aicfg>.row{display:flex;gap:8px;align-items:center;font-size:12.5px;color:var(--fg2)}
-.aiact{display:flex;flex-direction:column;gap:8px}
-.aiact:empty{display:none}
-.aiact .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12.5px;color:var(--fg2)}
-.aiact textarea{width:100%;min-height:70px;border:1px dashed var(--accent);border-radius:12px;padding:8px 10px;font:inherit;font-size:12px;background:var(--card);color:var(--fg)}
-#aiSug button{border:1px solid var(--line);background:var(--card);color:var(--fg2);border-radius:999px;padding:5px 10px;font-size:12px;cursor:pointer}
-#aiSug button:hover{border-color:var(--accent);color:var(--accent)}
-@media (max-width:720px){#aiBtn{display:none}}
 .sol details{background:var(--card);border-radius:14px;padding:12px 14px}
 .sol summary{cursor:pointer;display:flex;gap:10px;align-items:flex-start;list-style:none}
 .sol summary::-webkit-details-marker{display:none}
@@ -486,6 +454,20 @@ table.ks td.r,table.ks th.r{text-align:right}
 .maptop>*{pointer-events:auto}
 .ptabs{position:relative;flex:0 1 auto;min-width:0;display:flex;gap:2px;background:var(--card);border-radius:16px;box-shadow:var(--shadow);padding:0 8px;max-width:calc(100% - 470px);overflow-x:auto;scrollbar-width:none}
 .ptabs::-webkit-scrollbar{display:none}
+.wxchart{width:100%;height:auto;display:block}
+.wxchart text{fill:var(--fg3);font-size:11px}
+.wxchart .grid{stroke:var(--line);stroke-width:1}
+.wxchart .tl{fill:none;stroke:var(--accent);stroke-width:2.2;stroke-linejoin:round}
+.wxchart .pb{fill:var(--accent);opacity:.28}
+.wxchart .w2{fill:none;stroke:var(--fg3);stroke-width:2;stroke-dasharray:5 4}
+.wxchart .now{stroke:var(--fg3);stroke-dasharray:2 3}
+.wxleg{display:flex;gap:14px;font-size:12px;color:var(--fg2);margin-top:6px;flex-wrap:wrap}
+.wxleg i{display:inline-block;width:14px;height:3px;border-radius:2px;background:var(--accent);vertical-align:middle;margin-right:5px}
+.wxleg i.b{height:9px;opacity:.35}.wxleg i.d{background:none;border-top:2px dashed var(--fg3);height:0}
+.wxday .ic{width:18px;height:18px;vertical-align:-4px;margin-right:4px;color:var(--accent)}
+.wxtips{display:flex;flex-direction:column;gap:8px;width:100%}
+@media (max-width:720px){#liveChip{display:none}}   /* 휴대폰: 로그인하면 계정 버튼이 늘어 헤더가 390px를 넘던 문제 (2026-12-02) */
+@media (max-width:430px){.mbrand>b{display:none}}   /* 좁은 휴대폰: 로고만 (검색 칸이 데이터 버튼을 덮지 않게) */
 .ctrls .ferr{width:auto;height:auto;padding:4px 6px;border:0;border-radius:8px;background:var(--bad);color:#fff;font:inherit;font-size:10.5px;font-weight:700;cursor:pointer;margin-top:4px}
 .ptabs .tback{display:inline-flex;align-items:center;gap:4px;align-self:center;margin-left:6px;padding:5px 10px;border:0;border-radius:999px;background:var(--accent-soft);color:var(--accent);font:inherit;font-size:12px;font-weight:700;white-space:nowrap;cursor:pointer}
 .ptabs .tback .ic{width:14px;height:14px}
@@ -595,6 +577,7 @@ table.ks td.r,table.ks th.r{text-align:right}
     <div class="grp"><span>모니터링</span></div>
     <a class="nav" href="#map" data-view="map"><span data-ic="map"></span><span>공정 지도</span></a>
     <a class="nav" href="#alarms" data-view="alarms"><span data-ic="alert"></span><span>알람</span><em class="nb" data-alarm-badge>0</em></a>
+    <a class="nav" href="#weather" data-view="weather"><span data-ic="cloud"></span><span>날씨</span></a>
     <div class="grp"><span>보고</span></div>
     <a class="nav" href="#report" data-view="report"><span data-ic="chart"></span><span>경영진 요약</span></a>
     <div class="grp" id="areaGrp"><span>공정 탭</span><button type="button" id="areaToggle" aria-label="공정 탭 접기" aria-expanded="true"><span data-ic="chevD"></span></button></div>
@@ -616,7 +599,6 @@ table.ks td.r,table.ks th.r{text-align:right}
       <div class="spacer"></div>
       <div class="plant"><span class="code">5기</span><div><b>시멘트 공장 · 킬른 3~7호</b><small id="modeTxt">설계 24,500 t/d · 가상 데이터</small></div></div>
       <span class="live" id="liveChip" title="화면 갱신 상태"><i></i><span id="liveTxt">Live</span> <b class="num" id="clock">--:--</b></span>
-      <button class="dbtn ghost" type="button" id="aiBtn" aria-label="AI 질의 (시범)"><span data-ic="spark"></span><span>AI 질의</span></button>
       <button class="dbtn" type="button" id="dataBtn" aria-label="데이터 불러오기"><span data-ic="upload"></span><span>데이터</span></button>
       <button class="icon-btn" type="button" id="cfgBtn" aria-label="관리기준 설정" data-tip="관리기준 설정"><span data-ic="gear"></span></button>
       <button class="icon-btn" type="button" id="wallBtn" aria-label="상황판 보기 (전체 화면 · 탭 자동 전환)" data-tip="상황판 보기"><span data-ic="screen"></span></button>
@@ -679,6 +661,11 @@ table.ks td.r,table.ks th.r{text-align:right}
         <div class="wrap" id="report"></div>
       </section>
 
+      <!-- 04 날씨 -->
+      <section class="view scroll" id="view-weather" hidden aria-label="날씨">
+        <div class="wrap" id="weather"></div>
+      </section>
+
       <!-- 03 알람 -->
       <section class="view scroll" id="view-alarms" hidden aria-label="알람">
         <div class="wrap" id="alarms"></div>
@@ -690,21 +677,8 @@ table.ks td.r,table.ks th.r{text-align:right}
     <a href="#map" data-view="map"><span data-ic="map"></span>공정 지도</a>
     <a href="#report" data-view="report"><span data-ic="chart"></span>경영진 요약</a>
     <a href="#alarms" data-view="alarms"><span data-ic="alert"></span>알람<em class="nb" data-alarm-badge>0</em></a>
-    <a href="#" id="aiTab" role="button" aria-label="AI 질의 (시범)"><span data-ic="spark"></span>AI 질의</a>
+    <a href="#weather" data-view="weather"><span data-ic="cloud"></span>날씨</a>
   </nav>
-</div>
-<div class="modal" id="aiModal" hidden>
-  <div class="mbox aibox" role="dialog" aria-modal="true" aria-labelledby="aiTitle">
-    <div class="sheet-handle"></div>
-    <div class="mh"><div><div class="eyebrow">공정·품질 질문 · 시범</div><h2 id="aiTitle">AI 질의</h2></div><div class="aihd"><button type="button" class="aichip" id="aiMode" aria-label="답하는 방식 (설정 열기)"></button><button class="icon-btn" type="button" id="aiCfgBtn" aria-label="채팅 설정" aria-expanded="false" data-tip="채팅 설정"><span data-ic="gear"></span></button><button class="icon-btn" type="button" id="aiClose" aria-label="닫기"><span data-ic="x"></span></button></div></div>
-    <div class="aicfg" id="aiCfg" hidden><div class="aicfgh"><b>채팅 설정</b><button type="button" class="btn ghost" id="aiCfgDone">닫기</button></div>
-      <div class="aieng" id="aiEng"></div>
-      <div class="aiact" id="aiAct"></div>
-      <div class="row"><span>대화 기록</span><button type="button" class="btn ghost" id="aiClear">대화 지우기</button></div></div>
-    <div class="ailog" id="aiLog" aria-live="polite"></div>
-    <div class="chips" id="aiSug"></div>
-    <div class="aiin"><textarea id="aiQ" rows="2" maxlength="2000" placeholder="예: 7호 f-CaO가 높은 원인과 조치를 알려줘"></textarea><button class="btn" type="button" id="aiSend"><span data-ic="send"></span><span>보내기</span></button></div>
-  </div>
 </div>
 <div class="modal" id="dataModal" hidden>
   <div class="mbox" role="dialog" aria-modal="true" aria-labelledby="dmTitle">
@@ -750,9 +724,15 @@ const isMobile=()=>matchMedia('(max-width:760px)').matches;
 let MODE='sim', DATA=null, SERVER=null, PENDING=null;
 
 const ICON={
-  spark:'<path d="M12 3l1.8 4.9L19 9.7l-5.2 1.8L12 16.5l-1.8-5L5 9.7l5.2-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>',
-  send:'<path d="M4 12l16-8-6 16-2.5-6.5z"/><path d="M11.5 13.5L20 4"/>',
-  copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
+  cloud:'<path d="M7 18h10a4 4 0 0 0 .6-7.96A6 6 0 0 0 6.2 9.6 4.2 4.2 0 0 0 7 18z"/>',
+  rain:'<path d="M7 15h10a4 4 0 0 0 .6-7.96A6 6 0 0 0 6.2 6.6 4.2 4.2 0 0 0 7 15z"/><path d="M8 18l-1 3M12 18l-1 3M16 18l-1 3"/>',
+  snow:'<path d="M7 14h10a4 4 0 0 0 .6-7.96A6 6 0 0 0 6.2 5.6 4.2 4.2 0 0 0 7 14z"/><path d="M8 18h.01M12 19h.01M16 18h.01M10 21h.01M14 21h.01"/>',
+  fog:'<path d="M4 9h16M3 13h18M5 17h14"/>',
+  storm:'<path d="M7 14h10a4 4 0 0 0 .6-7.96A6 6 0 0 0 6.2 5.6 4.2 4.2 0 0 0 7 14z"/><path d="M12 14l-2 4h3l-2 4"/>',
+  drop:'<path d="M12 3s6 6.6 6 11a6 6 0 0 1-12 0c0-4.4 6-11 6-11z"/>',
+  wind:'<path d="M3 8h11a3 3 0 1 0-3-3M3 12h16a3 3 0 1 1-3 3M3 16h8"/>',
+  wave:'<path d="M2 15c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2M2 19c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2M7 9l5-5 5 5"/>',
+  thermo:'<path d="M10 14.5V4a2 2 0 1 1 4 0v10.5a4 4 0 1 1-4 0z"/><path d="M12 8v8"/>',
   cube:'<path d="M12 2.5l8.5 4.8v9.4L12 21.5l-8.5-4.8V7.3z"/><path d="M12 12l8.5-4.7M12 12L3.5 7.3M12 12v9.5"/>',
   search:'<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
   bell:'<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
@@ -2362,171 +2342,105 @@ function solCard(){
   const D=SOL_D=diagnose(),li=a=>a.map(x=>`<li>${esc(x)}</li>`).join('');
   const body=D.length?D.slice(0,6).map((d,i)=>`<details data-sol="${d.k}"${(SOL_OPEN[d.k]??i<2)?' open':''}><summary><span class="badge s-${d.sev==='info'?'act':d.sev}">${d.sev==='info'?'참고':ST[d.sev]}</span><div><b>${esc(d.title)}</b><small>${esc(d.area)} · ${esc(d.sub)}</small></div></summary>
     <div class="cols"><div><h4>원인 후보 (가능성 순)</h4><ol>${d.causes.map(c=>`<li><span class="ax">${c.ax}</span>${esc(c.t)}<span class="tg">${DG_T[c.g]}</span></li>`).join('')}</ol></div>
-    <div><h4>확인 방법</h4><ul>${li(d.checks)}</ul></div><div><h4>단기 조치</h4><ul>${li(d.short)}</ul></div><div><h4>근본 대책</h4><ul>${li(d.root)}</ul></div></div>
-    <div class="ai" data-ai-issue="${i}"></div></details>`).join('')
+    <div><h4>확인 방법</h4><ul>${li(d.checks)}</ul></div><div><h4>단기 조치</h4><ul>${li(d.short)}</ul></div><div><h4>근본 대책</h4><ul>${li(d.root)}</ul></div></div></details>`).join('')
     :'<div class="iss"><span class="badge s-ok">정상</span><div><b>지금 기간에 해결이 필요한 품질 현상이 없습니다</b><small>f-CaO·출하 강도·KS·원료 야드 전환을 확인했습니다</small></div></div>';
   return `<div class="sol">${body}</div>`;
 }
 /* =========================================================
-   AI 질의 (시범) — 엔진 3가지
-   ① server : 관리자 + 서버에 API 키(AI설정.bat) → 서버가 Claude API 호출 (사내 문서 + 현재 데이터, 관리자 키로 과금)
-   ② sample : claude.ai 아티팩트 화면 → 보는 사람 본인의 Claude 사용량으로 답 (추가 비용 없음)
-   ③ copy   : 그 밖(팀 공유 화면) → 질문 + 현재 데이터를 복사해 본인 Claude에 붙여넣기 (본인 사용량)
-   서버에서 한 사람의 구독으로 여러 사람에게 답하는 방식은 쓰지 않음 — Anthropic 안내: claude.ai 로그인·한도를 제품에 제공하지 않음
+   날씨 (삼척공장 · 삼척항/동해항 앞바다) — 서버가 30분마다 받아 둔 자료(/api/weather)를 보여 줌
    ========================================================= */
-const AI_RULES=`당신은 삼척 시멘트 공장의 공정·품질 전문가입니다. 원료·소성·분쇄·품질시험을 연결해서 생각합니다.
-규칙: (1) <현재 데이터>에 있는 값만 '사실'로 쓰고 출처(항목·시각)를 붙입니다. (2) 데이터에 없는 내용은 '추정' 또는 '경험칙'으로 표시하고, 모르면 모른다고 합니다. 수치를 지어내지 않습니다.
-(3) 품질 이상·공정 문제는 ① 현상 정량화 ② 원인 후보를 화학/원료/공정/설비/시험오차 5개 축으로 가능성 순위 ③ 원인별 확인 방법 ④ 단기 조치와 근본 대책 ⑤ KS L 5201·사내 관리기준 대비 평가 순서로 답합니다.
-(4) KS 기준 중 ok=false는 원문 대조 전 추정 기준이라 '미달'로 단정하지 않습니다. (5) '가상'으로 표시된 값은 근거로 쓰지 않습니다. (6) 설비 조작은 직접 지시하지 않고 담당자 확인이 필요한 권고로 씁니다.
-(7) 한국어로, 경영진도 이해하게 결론을 먼저 쓰고 표는 간결하게 씁니다.`;
-const AI={eng:null,sample:null,hist:[],busy:false,probed:false,ext:null};
-/* 복사 방식의 붙여넣을 AI: 회사 기업형 Gemini(기본, 2026-11-30 현장 요청) 또는 Claude. Gem 주소는 이 PC에 기억 */
-const lsGet=(k,d)=>{try{return localStorage.getItem(k)||d;}catch(e){return d;}},lsSet=(k,v)=>{try{if(v)localStorage.setItem(k,v);else localStorage.removeItem(k);}catch(e){}};
-AI.target=lsGet('b365-ai-target','gemini');AI.gem=lsGet('b365-ai-gem','');
-const AI_TG={gemini:{n:'Gemini (회사)',url:()=>AI.gem||'https://gemini.google.com/app',paste:()=>AI.gem?'Gem 대화창':'Gemini 새 대화'},claude:{n:'Claude',url:()=>'https://claude.ai/new',paste:()=>'claude.ai 새 대화'}};
-const CTX_TAG='BLUE365-DATA v1\n';   // 팀 서버 화면 → claude.ai 화면으로 옮기는 데이터 묶음 표시
-const aiCtxNow=()=>AI.ext?AI.ext.json:aiContext();
-function aiActRender(){
-  const el=$('#aiAct'),eng=aiEngine();
-  if(eng==='sample'){
-    el.innerHTML=AI.ext?`<div class="row"><span class="badge s-act">팀 서버 데이터 사용 중</span><span>기준 ${esc(AI.ext.at)} · 약 ${nf(AI.ext.json.length/1000,0)}천 자</span><button type="button" class="btn ghost" id="aiExtOff">이 화면 데이터로 되돌리기</button></div>`
-      :`<div class="row"><span>팀 서버의 실시간 데이터로 물으려면: 팀 서버 화면 AI 질의 → <b>‘데이터만 복사’</b> 후 여기에</span><button type="button" class="btn ghost" id="aiExtOn">${ic('copy')}<span>팀 서버 데이터 붙여넣기</span></button></div><div id="aiPasteBox" hidden><textarea id="aiPaste" placeholder="여기를 누르고 Ctrl+V (붙여넣기)"></textarea><div class="row"><button type="button" class="btn" id="aiPasteOk">적용</button><button type="button" class="btn ghost" id="aiPasteNo">취소</button></div></div>`;
-    const on=$('#aiExtOn'),off=$('#aiExtOff');
-    if(off)off.onclick=()=>{AI.ext=null;aiEngRender();toast('이 화면의 데이터로 답합니다','act');};
-    if(on)on.onclick=async()=>{let t='';try{t=await navigator.clipboard.readText();}catch(e){}
-      if(!aiExtApply(t)){$('#aiPasteBox').hidden=false;$('#aiPaste').focus();}};
-    const ok=$('#aiPasteOk');if(ok){ok.onclick=()=>{if(!aiExtApply($('#aiPaste').value))toast('Blue365 데이터가 아닙니다. 팀 서버 화면의 ‘데이터만 복사’로 복사한 내용을 붙여넣어 주세요','warn');};$('#aiPasteNo').onclick=()=>{$('#aiPasteBox').hidden=true;};}
-  }else{el.innerHTML=`<div class="row"><span>붙여넣을 AI</span><span class="seg" role="group" aria-label="붙여넣을 AI">${Object.entries(AI_TG).map(([k,t])=>`<button type="button" data-aitg="${k}" class="${AI.target===k?'on':''}">${t.n}</button>`).join('')}</span></div>`
-      +(AI.target==='gemini'?`<div class="row"><input id="aiGem" type="url" placeholder="Gem 주소 (선택) — https://gemini.google.com/gem/…" value="${esc(AI.gem)}" style="flex:1;min-width:200px;border:1px solid var(--line);border-radius:10px;padding:7px 10px;font:inherit;font-size:12.5px;background:var(--card);color:var(--fg)"><button type="button" class="btn ghost" id="aiGemSave">저장</button><button type="button" class="btn ghost" id="aiRuleCopy">${ic('copy')}<span>Gem 지침 복사</span></button></div>`:'')
-      +`<div class="row"><span>질문 없이 데이터만 붙여넣으려면 (Gem 대화·claude.ai Blue365 화면용)</span><button type="button" class="btn ghost" id="aiCtxCopy">${ic('copy')}<span>데이터만 복사</span></button></div>`;
-    $$('[data-aitg]').forEach(b=>b.onclick=()=>{AI.target=b.dataset.aitg;lsSet('b365-ai-target',AI.target);aiEngRender();aiSolButtons();});
-    const gs=$('#aiGemSave');if(gs)gs.onclick=()=>{const v=$('#aiGem').value.trim();if(v&&!/^https:\/\/gemini\.google\.com\//.test(v)){toast('Gem 주소는 https://gemini.google.com/ 으로 시작해야 합니다','warn');return;}AI.gem=v;lsSet('b365-ai-gem',v);aiEngRender();toast(v?'Gem 주소를 저장했습니다 (이 PC)':'Gem 주소를 지웠습니다','ok');};
-    const rc=$('#aiRuleCopy');if(rc)rc.onclick=async()=>{const ok=await aiCopy(AI_RULES+'\n\n사용자가 붙여넣는 <현재 데이터>(Blue365 공장 데이터, JSON)와 이 Gem의 지식 파일(사내 문서)을 근거로 답합니다.');toast(ok?'Gem 지침을 복사했습니다. Gemini → Gem 만들기 → 지침 칸에 붙여넣으세요':'복사하지 못했습니다',ok?'ok':'warn');};}
-  const cc=$('#aiCtxCopy');if(cc)cc.onclick=async()=>{const ok=await aiCopy(CTX_TAG+aiContext());toast(ok?'현재 데이터를 복사했습니다. claude.ai의 Blue365 화면 → AI 질의 → ‘팀 서버 데이터 붙여넣기’':'복사하지 못했습니다',ok?'ok':'warn');};
+const WXS={at:0,err:'',busy:false};let WXD=null;
+const WX_IC={clear:'sun',cloud:'cloud',overcast:'cloud',rain:'rain',snow:'snow',fog:'fog',storm:'storm'};
+const WDIR16=['북','북북동','북동','동북동','동','동남동','남동','남남동','남','남남서','남서','서남서','서','서북서','북서','북북서'];
+const wdirTxt=d=>d==null?'':WDIR16[Math.round(((+d%360)+360)%360/22.5)%16]+'풍';
+const wv=(v,d=1)=>v==null||!isFinite(v)?'—':nf(v,d);
+const wday=s=>{const d=new Date(s+'T00:00');return `${d.getMonth()+1}/${d.getDate()} (${'일월화수목금토'[d.getDay()]})`;};
+async function pullWeather(){
+  if(!SERVER){WXS.err='server';if(view==='weather')renderWeather();return;}
+  if(WXS.busy)return;WXS.busy=true;
+  try{const r=await fetch('api/weather',{cache:'no-store',credentials:'same-origin'});if(r.status===401){toLogin();return;}const j=await r.json();if(!r.ok||j.error)throw new Error(j.error||('서버 응답 '+r.status));
+    WXD=j;WXS.err='';WXS.at=Date.now();}
+  catch(e){WXS.err=String(e&&e.message||e);WXS.at=Date.now();}
+  finally{WXS.busy=false;}
+  if(view==='weather')renderWeather();
 }
-function aiExtApply(t){
-  t=String(t||'');if(!t.startsWith(CTX_TAG.trim()))return false;
-  const j=t.slice(t.indexOf('\n')+1).trim();if(j.length>300000)return false;
-  try{const o=JSON.parse(j);if(!o||!o.기준시각)return false;AI.ext={json:j,at:String(o.기준시각).slice(0,40)};}catch(e){return false;}
-  aiEngRender();toast('팀 서버 데이터를 적용했습니다. 이제 이 데이터로 답합니다','ok');return true;
+/* 48시간 기온(선)·강수(막대) */
+function wxChart(H){
+  if(!H||!H.length)return '<div class="note">시간별 예보가 없습니다.</div>';
+  const w=760,h=230,L=40,R=40,T=14,B=30,iw=w-L-R,ih=h-T-B,n=H.length,x=i=>L+iw*(i+.5)/n;
+  const ts=H.map(o=>o.temp).filter(v=>v!=null),tmin=Math.floor(Math.min(...ts)-1),tmax=Math.ceil(Math.max(...ts)+1),ty=v=>T+ih*(1-(v-tmin)/((tmax-tmin)||1));
+  const pm=Math.max(5,...H.map(o=>o.precip||0)),py=v=>T+ih*(1-v/pm),bw=Math.max(2,iw/n*.6);
+  let g='';for(let k=0;k<=4;k++){const yy=T+ih*k/4;g+=`<line class="grid" x1="${L}" x2="${w-R}" y1="${yy}" y2="${yy}"/><text x="${L-6}" y="${yy+4}" text-anchor="end">${nf(tmax-(tmax-tmin)*k/4,0)}°</text><text x="${w-R+6}" y="${yy+4}">${nf(pm*(1-k/4),pm<10?1:0)}</text>`;}
+  const bars=H.map((o,i)=>o.precip>0?`<rect class="pb" x="${x(i)-bw/2}" y="${py(o.precip)}" width="${bw}" height="${T+ih-py(o.precip)}"><title>${o.t.slice(5,13).replace('T',' ')}시 강수 ${o.precip} mm</title></rect>`:'').join('');
+  const line=H.map((o,i)=>o.temp==null?'':`${i&&H[i-1].temp!=null?'L':'M'}${x(i).toFixed(1)},${ty(o.temp).toFixed(1)}`).join('');
+  const lab=H.map((o,i)=>{const hh=+o.t.slice(11,13);return hh%6===0?`<text x="${x(i)}" y="${h-10}" text-anchor="middle">${hh===0?(+o.t.slice(5,7))+'/'+(+o.t.slice(8,10)):hh+'시'}</text>`:'';}).join('');
+  return `<svg class="wxchart" viewBox="0 0 ${w} ${h}" role="img" aria-label="48시간 기온·강수 예보">${g}${bars}<path class="tl" d="${line}"/>${lab}<text x="${L}" y="${T-3}">℃</text><text x="${w-R}" y="${T-3}">mm</text></svg>
+    <div class="wxleg"><span><i></i>기온 (℃)</span><span><i class="b"></i>1시간 강수량 (mm)</span></div>`;
 }
-const rnd=(v,d=2)=>v==null||!isFinite(v)?null:+(+v).toFixed(d);
-function aiContext(){
-  const C={기준시각:new Date().toLocaleString('ko-KR'),화면버전:BUILD,분석기간:winLabel(),
-    자료:{QMS:{파일:QMETA.fileName||'내장 기본 데이터',범위:QD?`${QD.from}~${QD.to}`:null},출하속보:SOK?SOK.date+' 실적':null,재고현황:YARD?yardSrc(YARD):null},
-    안내:'생산량·운전값 중 MMS/DCS 실측이 아닌 값은 가상이라 제외했습니다. MMS 값은 "MMS 실측"에 따로 적었습니다.',
-    관리기준:{fCaO:{목표:FCAO_TARGET,허용:FCAO_TOL,범위:FCAO_LIM,이탈비율주의:FCAO_WARN_RATE+'%'},KS:{},사내:{}}};
-  try{KS_PRODS.forEach(pr=>{C.관리기준.KS[pr]=Object.fromEntries(Object.entries(CFG.ks[pr]||{}).map(([k,v])=>[k,{기준:v.v,원문대조:!!v.ok}]));C.관리기준.사내[pr]=CFG.inh[pr]||{};});}catch(e){}
-  try{C.킬른=kilnEqs().map(e=>{const id=e.id,f=qSeries('clk:'+id,'fcao').map(x=>x[1]),fd=qSeries('feed:'+id,'LSF').map(x=>x[1]),p=e.params,av=k=>rnd(winAvg('clk:'+id,k),2);
-    const mms=Object.values(p).filter(x=>x.mms&&x.has).map(x=>`${x.label} ${nf(x.v,x.dp)}${x.unit||''}`);
-    return {호기:e.kiln+'호',상태:isStopped(e)?'정지':'가동',f_CaO최근:p.fcao.has?{값:rnd(p.fcao.v),시각:stamp(p.fcao.time)}:null,
-      기간:{시료수:f.length,f_CaO평균:rnd(avgOf(f)),상한초과비율:f.length?rnd(f.filter(x=>x>FCAO_LIM[1]).length/f.length*100,0)+'%':null,하한미만비율:f.length?rnd(f.filter(x=>x<FCAO_LIM[0]).length/f.length*100,0)+'%':null,
-        LSF:av('LSF'),SM:av('SM'),IM:av('IM'),C3S:av('C3S'),요입LSF평균:rnd(avgOf(fd)),요입LSF표준편차:rnd(sdOf(fd))},MMS실측:mms.length?mms:undefined};});}catch(e){}
-  try{C.시멘트밀=millEqs().map(m=>{const c=CUR[m.id]||{},p=m.params;return {밀:m.n+'호',현재생산:c.qms?`${c.prod} → ${c.siloLabel||(E[c.silo]?E[c.silo].n+'호 사일로':'')} (QMS ${md(tsDate(c.ts))})`:null,Blaine:p.blaine.has?rnd(p.blaine.v,0):null,SO3:p.so3.has?rnd(p.so3.v):null};});}catch(e){}
-  try{const r=perRange();C.출하시멘트={};KS_PRODS.concat(['S/C2종']).forEach(pr=>{const L=shipLots(pr).filter(x=>x.day>=r.from&&x.day<=r.to);if(!L.length)return;
-    C.출하시멘트[pr]={로트수:L.length,최근로트:L.slice(-8).map(x=>({채취일:x.day,로트:x.lot,Blaine:x.blaine,SO3:x.SO3,강도3일:x.s3,강도7일:x.s7,강도28일:x.s28})),
-      KS평가:KS_PRODS.includes(pr)?ksEval(pr).filter(k=>k.n).map(k=>({항목:k.it.n,평균:rnd(k.avg),최소:rnd(k.min),최대:rnd(k.max),KS:k.ks?k.ks.v:null,KS원문대조:k.ks?!!k.ks.ok:null,KS밖:k.fail,사내기준밖:k.out})):undefined};});}catch(e){}
-  try{C.원료야드=PB_DEF.map(d=>{const e=E[d.id],m=e.meas,g=YARD&&YARD.grade&&YARD.grade[d.id],c=YARD&&YARD.chg&&YARD.chg[d.id];
-    return {야드:e.base,모드:MODE_NM[e.mode],실측:m?{재고t:m.t,기준:yardSrc(m)}:'재고현황 값 없음(가상)',지금추정t:m?rnd(e.params.stock.v,0):null,속도:m?e.yhow:null,전환까지h:m&&e.mode==='reclaim'?rnd(e.params.left.v,1):null,품위:g||null,야드변경:c||null};});
-    if(YARD){C.원료야드추가={구치장t:YARD.sub&&YARD.sub.A,인출:YARD.draw,부원료:YARD.subm};}}catch(e){}
-  try{if(SOK)C.출하속보={실적일:SOK.date,선박:PORTV.filter(o=>['load','done','berth','berthEst','anch'].includes(o.state)).slice(0,12).map(o=>({선박:o.name,상태:o.state,화물:shipTypeTxt(o)||o.cargo,수량t:o.qty||null,선석:o.berth||null}))};}catch(e){}
-  try{C.알람=ALARMS.filter(a=>!a.ack||alarmActive(a)).slice(0,12).map(a=>({설비:E[a.eq]?E[a.eq].name:a.eq,항목:a.label,값:a.val,기준:a.lim,시각:stamp(a.t),판정:ST[a.sev]}));}catch(e){}
-  try{C.규칙진단=diagnose().map(d=>({판정:ST[d.sev]||'참고',현상:d.title,설명:d.sub,원인후보:d.causes.map(c=>`${c.ax}: ${c.t} (${DG_T[c.g]})`)}));}catch(e){}
-  return JSON.stringify(C);
+/* 48시간 파고 (삼척항·동해항 앞바다) */
+function wxWave(S){
+  const A=S&&S[0],Bq=S&&S[1];if(!A||!A.hourly.length)return '<div class="note">해상 예보가 없습니다.</div>';
+  const w=760,h=200,L=40,R=16,T=14,B=30,iw=w-L-R,ih=h-T-B,n=A.hourly.length,x=i=>L+iw*(i+.5)/n;
+  const all=S.flatMap(s=>s.hourly.map(o=>o.wave)).filter(v=>v!=null),mx=Math.max(1.5,Math.ceil((Math.max(...all,0)+.3)*2)/2),y=v=>T+ih*(1-v/mx);
+  let g='';for(let k=0;k<=4;k++){const yy=T+ih*k/4;g+=`<line class="grid" x1="${L}" x2="${w-R}" y1="${yy}" y2="${yy}"/><text x="${L-6}" y="${yy+4}" text-anchor="end">${nf(mx*(1-k/4),1)}</text>`;}
+  const pth=(s,c)=>`<path class="${c}" d="${s.hourly.map((o,i)=>o.wave==null?'':`${i&&s.hourly[i-1].wave!=null?'L':'M'}${x(i).toFixed(1)},${y(o.wave).toFixed(1)}`).join('')}"/>`;
+  const lab=A.hourly.map((o,i)=>{const hh=+o.t.slice(11,13);return hh%6===0?`<text x="${x(i)}" y="${h-10}" text-anchor="middle">${hh===0?(+o.t.slice(5,7))+'/'+(+o.t.slice(8,10)):hh+'시'}</text>`:'';}).join('');
+  return `<svg class="wxchart" viewBox="0 0 ${w} ${h}" role="img" aria-label="48시간 파고 예보">${g}${pth(A,'tl')}${Bq?pth(Bq,'w2'):''}${lab}<text x="${L}" y="${T-3}">m</text></svg>
+    <div class="wxleg"><span><i></i>${esc(A.name)}</span>${Bq?(JSON.stringify(A.hourly.map(o=>o.wave))===JSON.stringify(Bq.hourly.map(o=>o.wave))?`<span>${esc(Bq.name)}도 같은 예보 격자라 값이 같습니다</span>`:`<span><i class="d"></i>${esc(Bq.name)}</span>`):''}</div>`;
 }
-async function aiProbe(){
-  if(AI.probed)return;AI.probed=true;
-  try{if(window.claude&&typeof window.claude.use==='function')AI.sample=await window.claude.use('sample');}catch(e){AI.sample=null;}
+/* 공정·품질 참고 — 시멘트 공정 일반 경험칙 (기준값은 참고값, 현장 기준 확인 필요) */
+function wxTips(d){
+  const H=d.plant.hourly||[],D=d.plant.daily||[],out=[],r48=H.reduce((a,o)=>a+(o.precip||0),0),rh=avgOf(H.map(o=>o.rh).filter(v=>v!=null)),tmin=Math.min(...D.map(o=>o.tmin).filter(v=>v!=null)),tmax=Math.max(...D.map(o=>o.tmax).filter(v=>v!=null));
+  const wmax=Math.max(0,...d.seas.flatMap(s=>s.hourly.map(o=>o.wave||0))),gmax=Math.max(0,...H.map(o=>o.wind||0),...d.seas.flatMap(s=>s.hourly.map(o=>o.wind||0)));
+  if(r48>=10)out.push(['warn','원료 수분',`48시간 강수 합 ${nf(r48,1)} mm 예보 — 석회석·점토·부원료 수분이 늘면 원료밀 건조 부하와 킬른 요입 수분이 오를 수 있습니다. 원료 수분 측정 주기 단축 검토.`]);
+  if(isFinite(tmin)&&tmin<=0)out.push(['warn','결빙',`최저 ${nf(tmin,1)}℃ 예보 — 벨트·슈트·살수 배관 결빙, 석고·부원료 덩어리짐에 주의.`]);
+  if(rh!=null&&rh>=85)out.push(['warn','고습',`48시간 평균 습도 ${nf(rh,0)}% — 시멘트·석고 흡습, 시험실 시료·공시체 보관 조건 확인.`]);
+  if(isFinite(tmax)&&tmax>=30)out.push(['warn','고온',`최고 ${nf(tmax,1)}℃ 예보 — 출하 시멘트 온도 상승, 사일로 온도 확인.`]);
+  if(wmax>=2)out.push(['warn','파고',`앞바다 파고 최대 ${nf(wmax,1)} m 예보 — 선적·하역 일정 확인 (2 m는 참고값, 현장 선석 운영 기준 확인 필요).`]);
+  if(gmax>=10)out.push(['warn','강풍',`풍속 최대 ${nf(gmax,1)} m/s 예보 — 야적장(석탄·원료) 비산, 선적기·하역기 운전 제한 가능.`]);
+  if(!out.length)out.push(['ok','특이 사항 없음','강수·결빙·고습·파고·강풍 모두 참고값 아래입니다.']);
+  return `<div class="wxtips">${out.map(([s,t,m])=>`<div class="iss"><span class="badge s-${s}">${s==='ok'?'정상':'참고'}</span><div><b>${t}</b><small>${esc(m)}</small></div></div>`).join('')}</div>`;
 }
-function aiEngine(){
-  if(SERVER&&SERVER.me&&SERVER.me.role==='admin'&&SERVER.ai&&SERVER.ai.ready)return 'server';
-  if(AI.sample)return 'sample';
-  return 'copy';
+function renderWeather(){
+  const el=$('#weather');if(!el)return;
+  if(!SERVER){el.innerHTML=`<div class="headline"><div><div class="eb">날씨</div><h1>날씨는 <em>팀 공유 서버 화면</em>에서<br>볼 수 있습니다.</h1><p>서버(server.py)가 30분마다 기상 자료를 받아 두고, 화면은 그 자료를 보여 줍니다. 이 PC에서 파일로 연 화면이나 claude.ai 화면은 외부 날씨 서비스에 직접 접속하지 않습니다.</p></div></div>`;return;}
+  const d=WXD;
+  if(!d){el.innerHTML=`<div class="headline"><div><div class="eb">날씨</div><h1>${WXS.err?'날씨 자료를 <em>받지 못했습니다</em>':'날씨 자료를 <em>불러오는 중</em>입니다'}</h1><p>${esc(WXS.err||'잠시만 기다려 주세요.')}</p></div></div>`;if(!WXS.err)pullWeather();return;}
+  const P=d.plant,N=P.now||{},S=d.seas||[],D=P.daily||[],td=D[0]||{},fetched=d.fetched?new Date(d.fetched):null;
+  const wnow=S.map(s=>s.now&&s.now.wave).filter(v=>v!=null),wmx=wnow.length?Math.max(...wnow):null;
+  const l1=`삼척공장 지금 <em>${wv(N.temp)}℃ · ${esc(N.text||'—')}</em>,`,l2=`앞바다 파고 <em>${wv(wmx,1)} m</em> · 바람 ${wv(N.wind)} m/s ${wdirTxt(N.wdir)}`;
+  const ic=k=>ic_(WX_IC[k]||'cloud');
+  const cards=[
+    {key:'wt',ic:'thermo',l:'기온',v:wv(N.temp),u:'℃',s:[N.feel!=null?`체감 ${wv(N.feel)}℃`:'',`오늘 ${wv(td.tmin)} ~ ${wv(td.tmax)}℃`].filter(Boolean).join(' · ')},
+    {key:'wr',ic:'drop',l:'습도',v:wv(N.rh,0),u:'%',s:`48시간 평균 ${wv(avgOf((P.hourly||[]).map(o=>o.rh).filter(v=>v!=null)),0)}%`},
+    {key:'wp',ic:'rain',l:'강수량 (1시간)',v:wv(N.precip),u:'mm',s:`오늘 ${wv(td.precip)} mm · 강수확률 ${wv(td.pop,0)}%`},
+    {key:'ww',ic:'wind',l:'바람',v:wv(N.wind),u:'m/s',s:[wdirTxt(N.wdir),N.gust!=null?`돌풍 ${wv(N.gust)} m/s`:''].filter(Boolean).join(' · ')||'—'},
+    ...S.map((s,i)=>({key:'wv'+i,ic:'wave',l:`파고 · ${s.name.replace(' 앞바다','')}`,v:wv(s.now&&s.now.wave,1),u:'m',s:[s.now&&s.now.period!=null?`주기 ${wv(s.now.period)}초`:'',s.now&&s.now.sst!=null?`수온 ${wv(s.now.sst)}℃`:'',s.now&&s.now.wind!=null?`바람 ${wv(s.now.wind)} m/s`:''].filter(Boolean).join(' · ')||'—'}))];
+  const seaRows=[['파고',s=>wv(s.now.wave,2)+' m'],['파주기',s=>s.now.period!=null?wv(s.now.period)+' 초':'—'],['파향',s=>s.now.wdir!=null?wdirTxt(s.now.wdir).replace('풍','')+'쪽에서':'—'],
+    ['수온',s=>s.now.sst!=null?wv(s.now.sst)+' ℃':'—'],['풍속',s=>`${wv(s.now.wind)} m/s ${wdirTxt(s.now.windDir)}`],['3일 최대 파고',s=>wv(Math.max(0,...(s.daily||[]).slice(0,3).map(o=>o.wavemax||0)),1)+' m']];
+  const sea0=S[0]||{daily:[]};
+  el.innerHTML=`
+  ${d.trial||d.note?`<div class="banner">${ic_('info')}${esc(d.trial?'시범용 날씨 자료':'안내')}<span>${esc(d.note||'')}</span></div>`:''}
+  <div class="headline"><div><div class="eb">날씨 · ${esc(d.src||'')} · 받은 시각 ${fetched?stamp(fetched):'-'}</div><h1>${l1}<br>${l2}</h1><p>오늘 ${wv(td.tmin)} ~ ${wv(td.tmax)}℃ · 강수 ${wv(td.precip)} mm (확률 ${wv(td.pop,0)}%) · 습도 ${wv(N.rh,0)}% · 서버가 30분마다 새로 받습니다.</p></div>
+   <div class="xbtns"><button type="button" class="btn ghost" id="wxRe">${ic_('rotR')}새로 고침</button></div></div>
+  <div class="krow">${kpiHTML(cards)}</div>
+  <div class="grid">
+   <article class="card w2"><div class="pv" style="display:block">${wxChart(P.hourly)}</div>
+    <div class="meta"><span class="n">01</span><div><b>48시간 기온·강수 · ${esc(P.name)}</b><small>1시간 간격 예보. 막대는 1시간 강수량, 선은 기온입니다.</small></div></div></article>
+   <article class="card"><div class="pv" style="justify-content:flex-start">${wxTips(d)}</div>
+    <div class="meta"><span class="n">02</span><div><b>공정·품질 참고</b><small>시멘트 공정 일반 경험칙입니다. 기준값(강수 10 mm·습도 85%·파고 2 m·풍속 10 m/s 등)은 참고값이며 현장 기준 확인이 필요합니다.</small></div></div></article>
+   <article class="card w2"><div class="pv" style="display:block">${wxWave(S)}</div>
+    <div class="meta"><span class="n">03</span><div><b>48시간 파고 · 삼척항·동해항 앞바다</b><small>유의파고(m). 선적·하역 일정 확인용 참고 자료입니다.</small></div></div></article>
+   <article class="card"><div class="pv" style="justify-content:flex-start"><div class="tbl"><table class="ks"><thead><tr><th>항목</th>${S.map(s=>`<th class="r">${esc(s.name.replace(' 앞바다',''))}</th>`).join('')}</tr></thead><tbody>${seaRows.map(([n,f])=>`<tr><td>${n}</td>${S.map(s=>`<td class="r num">${f(s)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>
+    <div class="meta"><span class="n">04</span><div><b>해상 지금</b><small>${S.some(s=>s.now.period==null)?'파주기·파향·수온은 이 자료원에 없어 비워 둡니다. ':''}좌표는 각 항만 동쪽 앞바다(추정)입니다.</small></div></div></article>
+   <article class="card full"><div class="pv" style="justify-content:flex-start"><div class="tbl"><table class="ks wxday"><thead><tr><th>날짜</th><th>날씨</th><th class="r">최저</th><th class="r">최고</th><th class="r">강수량</th><th class="r">강수확률</th><th class="r">최대 풍속</th><th class="r">최대 파고 (삼척)</th></tr></thead><tbody>
+     ${D.map(o=>{const wd=(sea0.daily||[]).find(x=>x.d===o.d);return `<tr><td><b>${wday(o.d)}</b></td><td>${ic(o.sky)}${esc(o.text||'')}</td><td class="r num">${wv(o.tmin)}℃</td><td class="r num">${wv(o.tmax)}℃</td><td class="r num">${wv(o.precip)} mm</td><td class="r num">${wv(o.pop,0)}%</td><td class="r num">${wv(o.wind)} m/s</td><td class="r num">${wd?wv(wd.wavemax,1)+' m':'—'}</td></tr>`;}).join('')}</tbody></table></div></div>
+    <div class="meta"><span class="n">05</span><div><b>${D.length}일 예보 · ${esc(P.name)}</b><small>날씨는 낮 12시 기준(없으면 그날 첫 예보). ${d.source==='kma'?'기상청 단기예보는 약 3일 치입니다.':''}</small></div></div></article>
+  </div>
+  <p class="foot">출처: ${esc(d.src||'')}${d.source==='openmeteo'?' — 무료 API는 비상업 용도 한정(open-meteo.com/en/terms), 시범용입니다. 정식 사용은 서버 폴더의 날씨설정.bat 으로 기상청(공공데이터포털 ‘기상청_단기예보 조회서비스’) 인증키를 넣으세요.':''} 좌표(추정): ${esc(P.name)} ${P.lat}, ${P.lon}${S.map(s=>` · ${esc(s.name)} ${s.lat}, ${s.lon}`).join('')}. 예보는 참고 자료이며 실제와 다를 수 있습니다.</p>`;
+  const rb=$('#wxRe');if(rb)rb.onclick=()=>{WXS.at=0;pullWeather();toast('날씨를 다시 불러옵니다','act');};
 }
-function aiEngTxt(){
-  const e=aiEngine(),a=SERVER&&SERVER.ai;
-  if(e==='server')return `<b>관리자 AI</b> · 서버의 Claude API (${esc(a.model||'')}) · 사내 문서 ${a.docs||0}개 + 현재 화면 데이터로 답합니다. 이번 달 사용 $${a.used}${a.cap?` / 한도 $${a.cap}`:''} (관리자 API 키로 과금)`;
-  if(e==='sample')return `<b>내 Claude로 답하기</b> · 이 화면을 보는 사람 본인의 Claude 사용량으로 답합니다(추가 비용 없음). 처음 한 번 허용을 묻습니다. ${AI.ext?'<b>붙여넣은 팀 서버 데이터</b>':'이 화면의 데이터(내장·직접 올린 파일)'}를 함께 보냅니다.`;
-  const T=AI_TG[AI.target]||AI_TG.gemini;
-  return `<b>복사해서 ${T.n}에 묻기</b> · 질문과 현재 화면 데이터를 복사합니다. ${T.paste()}에 붙여넣으면 <b>본인 계정</b>으로 답합니다(추가 비용 없음). ${AI.target==='gemini'?'회사 계정(기업형 Gemini)으로 로그인한 상태에서 쓰세요.':'데이터가 외부 AI로 나가니 사내 보안 기준을 지켜 주세요.'}`;
-}
-function mdLite(t){
-  const L=esc(t).split('\n'),out=[];let i=0;
-  const inl=x=>x.replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/`([^`]+)`/g,'<code>$1</code>');
-  while(i<L.length){const l=L[i];
-    if(/^\s*\|/.test(l)){const rows=[];while(i<L.length&&/^\s*\|/.test(L[i]))rows.push(L[i++]);const cells=r=>r.trim().replace(/^\||\|$/g,'').split('|').map(c=>c.trim());
-      const body=rows.filter(r=>!/^\s*\|?[\s:|-]+\|?\s*$/.test(r));out.push('<table>'+body.map((r,k)=>'<tr>'+cells(r).map(c=>k?`<td>${inl(c)}</td>`:`<th>${inl(c)}</th>`).join('')+'</tr>').join('')+'</table>');continue;}
-    if(/^#{1,3}\s/.test(l)){out.push(`<h4>${inl(l.replace(/^#+\s/,''))}</h4>`);i++;continue;}
-    if(/^\s*([-*]|\d+\.)\s/.test(l)){const ord=/^\s*\d+\./.test(l),it=[];while(i<L.length&&/^\s*([-*]|\d+\.)\s/.test(L[i]))it.push(L[i++].replace(/^\s*([-*]|\d+\.)\s/,''));out.push(`<${ord?'ol':'ul'}>${it.map(x=>`<li>${inl(x)}</li>`).join('')}</${ord?'ol':'ul'}>`);continue;}
-    out.push(l.trim()?`<div>${inl(l)}</div>`:'<div style="height:6px"></div>');i++;}
-  return out.join('');
-}
-function aiAdd(kind,html){const d=document.createElement('div');d.className='m '+kind;d.innerHTML=html;$('#aiLog').appendChild(d);$('#aiLog').scrollTop=1e9;return d;}
-function aiPrompt(q){
-  const h=AI.hist.slice(-6).map(x=>`${x.role==='user'?'질문':'답변'}: ${x.content}`).join('\n\n');
-  return `${AI_RULES}\n\n<현재 데이터>\n${aiCtxNow()}\n</현재 데이터>\n${h?`\n<이전 대화>\n${h}\n</이전 대화>\n`:''}\n질문: ${q}`;
-}
-async function aiCopy(text){
-  try{await navigator.clipboard.writeText(text);return true;}catch(e){}
-  try{const t=document.createElement('textarea');t.value=text;t.style.position='fixed';t.style.opacity='0';document.body.appendChild(t);t.select();const ok=document.execCommand('copy');t.remove();return ok;}catch(e){return false;}
-}
-async function aiAsk(q){
-  q=String(q||'').trim();if(!q||AI.busy)return;
-  const eng=aiEngine();aiAdd('q',esc(q));$('#aiQ').value='';aiSugRender();
-  if(eng==='copy'){const ok=await aiCopy(aiPrompt(q));
-    const T=AI_TG[AI.target]||AI_TG.gemini;
-    const d=aiAdd('a',ok?`<b>복사했습니다.</b> ${T.paste()}에 붙여넣기(Ctrl+V) 하세요.`:'복사하지 못했습니다. 브라우저의 클립보드 권한을 확인하세요.');
-    if(ok){const b=document.createElement('button');b.className='btn ghost';b.type='button';b.style.marginTop='8px';b.innerHTML=`${ic('spark')}<span>${AI.target==='gemini'?(AI.gem?'Gem 열기':'Gemini 열기'):'Claude 열기'}</span>`;b.onclick=()=>window.open(T.url(),'_blank','noopener');d.appendChild(b);}
-    return;}
-  AI.busy=true;$('#aiSend').disabled=true;const d=aiAdd('a busy',eng==='server'?'분석 중… (보통 20초~1분)':'답을 쓰는 중…');const t0=Date.now();
-  try{
-    if(eng==='server'){
-      const r=await fetch('api/ai',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({q,ctx:aiContext(),hist:AI.hist.slice(-6)})});
-      const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||('서버 응답 '+r.status));
-      d.classList.remove('busy');d.innerHTML=mdLite(j.answer)+`<small>관리자 AI · ${esc(j.model||'')} · ${nf((Date.now()-t0)/1000,0)}초 · 이번 질문 약 $${(j.usage&&j.usage.usd||0).toFixed(3)} · 이번 달 $${j.month?j.month.usd:'-'}${j.month&&j.month.cap?' / $'+j.month.cap:''}${j.docs&&j.docs.length?' · 참고 문서 '+j.docs.length+'개':''}</small>`;
-      AI.hist.push({role:'user',content:q},{role:'assistant',content:j.answer});if(SERVER.ai&&j.month)SERVER.ai.used=j.month.usd;}
-    else{
-      let txt='';const res=await AI.sample(aiPrompt(q),{cache:false,onText:({text})=>{txt=text;d.classList.remove('busy');d.innerHTML=mdLite(text);$('#aiLog').scrollTop=1e9;}});
-      txt=res.text||txt;d.classList.remove('busy');d.innerHTML=mdLite(txt)+`<small>내 Claude 사용량 · ${nf((Date.now()-t0)/1000,0)}초${res.truncated?' · 길어서 잘림':''}</small>`;
-      AI.hist.push({role:'user',content:q},{role:'assistant',content:txt});}
-  }catch(e){d.classList.remove('busy');const c=e&&e.code;
-    if(c==='not_granted'){AI.sample=null;d.innerHTML='Claude 사용을 허용하지 않아 <b>복사 방식</b>으로 바꿨습니다. 다시 보내 주세요.';}
-    else if(c==='rate_limited')d.innerHTML='Claude 사용량 한도에 걸렸습니다. 잠시 뒤 다시 시도하세요.';
-    else d.innerHTML=`답을 받지 못했습니다: ${esc(e&&e.message||String(e))}`;
-    aiEngRender();}
-  finally{AI.busy=false;$('#aiSend').disabled=false;}
-}
-function aiModeTxt(){const e=aiEngine();if(e==='server')return '관리자 AI';if(e==='sample')return '내 Claude'+(AI.ext?' · 팀 서버 데이터':'');const T=AI_TG[AI.target]||AI_TG.gemini;return T.n.replace(' (회사)','')+(AI.target==='gemini'&&AI.gem?' Gem':'')+' · 복사';}
-function aiCfgOpen(on){const c=$('#aiCfg');c.hidden=!on;$('#aiCfgBtn').setAttribute('aria-expanded',on?'true':'false');}
-function aiEngRender(){$('#aiEng').innerHTML=aiEngTxt();aiActRender();$('#aiMode').textContent=aiModeTxt();$('#aiSend').lastElementChild.textContent=aiEngine()==='copy'?'복사하기':'보내기';}
-const AI_SUG=['지금 가장 먼저 조치할 품질 문제는?','이번 달 1종 출하 강도를 KS 기준과 비교해줘','경영진 보고용 3줄 요약을 써줘'];
-const aiSugRender=()=>{const on=!$('#aiLog .m.q');$('#aiSug').innerHTML=on?AI_SUG.map(x=>`<button type="button">${esc(x)}</button>`).join(''):'';$$('#aiSug button').forEach(b=>b.onclick=()=>{$('#aiQ').value=b.textContent;$('#aiQ').focus();});};
-async function openAI(q,auto){
-  const m=$('#aiModal');if(m.hidden){AI.last=document.activeElement;m.hidden=false;}
-  await aiProbe();aiEngRender();
-  if(!$('#aiLog').children.length)aiAdd('a','공장 데이터로 답합니다. 수치는 <b>사실</b>, 판단은 <b>추정·경험칙</b>으로 구분합니다.');
-  aiSugRender();
-  if(q){$('#aiQ').value=q;if(auto&&aiEngine()!=='copy')aiAsk(q);}
-  setTimeout(()=>$('#aiQ').focus(),30);
-}
-function closeAI(){$('#aiModal').hidden=true;AI.last&&AI.last.focus&&AI.last.focus();}
-function aiSolButtons(){
-  const D=SOL_D,eng=aiEngine();
-  $$('details[data-sol]').forEach(el=>el.addEventListener('toggle',()=>{SOL_OPEN[el.dataset.sol]=el.open;}));
-  $$('[data-ai-issue]').forEach(el=>{const d=D[+el.dataset.aiIssue];if(!d)return;
-    el.innerHTML=`<button type="button" class="btn ghost">${ic('spark')}<span>${eng==='copy'?`${(AI_TG[AI.target]||AI_TG.gemini).n.replace(' (회사)','')}에 물어보기 (복사)`:'AI 심층 분석'}</span></button>`;
-    el.firstChild.onclick=()=>openAI(`다음 현상을 데이터로 심층 분석해 주세요: "${d.title}" (${d.area}, ${d.sub}). 규칙 기반 1차 진단의 원인 후보: ${d.causes.map(c=>c.ax+' '+c.t).join(' / ')}. 원인 순위를 데이터로 다시 판단하고, 확인 방법·단기 조치·근본 대책을 구체적으로(담당·시기 포함) 제시하고, 경영진 보고용 한 줄 결론도 써 주세요.`,true);});
-}
-function setupAI(){
-  $('#aiBtn').onclick=()=>openAI();$('#aiTab').onclick=e=>{e.preventDefault();openAI();};$('#aiClose').onclick=closeAI;
-  $('#aiCfgBtn').onclick=()=>aiCfgOpen($('#aiCfg').hidden);$('#aiMode').onclick=()=>aiCfgOpen(true);$('#aiCfgDone').onclick=()=>aiCfgOpen(false);
-  $('#aiClear').onclick=()=>{AI.hist=[];$('#aiLog').innerHTML='';aiAdd('a','대화를 지웠습니다.');aiSugRender();};
-  $('#aiModal').addEventListener('click',e=>{if(e.target.id==='aiModal')closeAI();});
-  addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#aiModal').hidden)closeAI();});
-  $('#aiSend').onclick=()=>aiAsk($('#aiQ').value);
-  $('#aiQ').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();aiAsk($('#aiQ').value);}});
-  setTimeout(aiProbe,1500);
-}
+const ic_=(n,c)=>ic(n,c);
 const LOADING_CARGO=/B\/K|C\/K|C\/P|시멘트|클링커/i;   // 선적 화물 (나머지 유연탄·Pet-coke·석고·슬래그 등은 하역)
 function scShipCard(){
   const S=SOK,src=S?`출하속보 ${S.date.slice(5).replace('-','/')} 실적`:'출하속보 없음';
@@ -2860,7 +2774,7 @@ function renderReport(force){
   $$('[data-fc]').forEach(b=>b.onclick=()=>{fcSel=b.dataset.fc;renderReport();});
   $$('[data-ship]').forEach(b=>b.onclick=()=>{shipSel=b.dataset.ship;renderReport();});
   $$('[data-ks]').forEach(b=>b.onclick=()=>{ksSel=b.dataset.ks;renderReport();});
-  aiSolButtons();
+  $$('details[data-sol]').forEach(el=>el.addEventListener('toggle',()=>{SOL_OPEN[el.dataset.sol]=el.open;}));   // 2초마다 다시 그려도 펼침 유지
   $$('.krw').forEach(r=>{const go=()=>{location.hash='#map';setTimeout(()=>select({type:'eq',id:r.dataset.kiln||r.dataset.goto},{fly:true}),40);};r.onclick=go;r.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();go();}};});
 }
 function moduleTable(){
@@ -3008,10 +2922,10 @@ function setupTheme(){
 }
 let view='map';
 function setView(v){
-  if(!['map','report','alarms'].includes(v))v='map';view=v;
+  if(!['map','report','alarms','weather'].includes(v))v='map';view=v;
   $$('.view').forEach(s=>s.hidden=s.id!=='view-'+v);
   $$('[data-view]').forEach(a=>a.classList.toggle('on',a.dataset.view===v));
-  if(v==='report')renderReport();if(v==='alarms')renderAlarms();
+  if(v==='report')renderReport();if(v==='alarms')renderAlarms();if(v==='weather'){renderWeather();if(Date.now()-WXS.at>10*60e3)pullWeather();}
   if(v==='map'){lastT=performance.now();}
 }
 function setupShell(){
@@ -3109,7 +3023,7 @@ async function pollServer(){
     if(s.cfg!==undefined&&s.cfg!==SERVER.cfg&&$('#cfgModal').hidden)await pullCfg();
     if(s.version&&s.version!==SERVER.loaded){SERVER.version=s.version;await pullServer(false);}
     SERVER.sokboWatch=s.sokboWatch;if(s.sokbo&&s.sokbo!==SERVER.sokbo)await pullSokbo(false);
-    SERVER.yardWatch=s.yardWatch;SERVER.ai=s.ai;if(s.yard&&s.yard!==SERVER.yard)await pullYard();
+    SERVER.yardWatch=s.yardWatch;if(s.yard&&s.yard!==SERVER.yard)await pullYard();
     SERVER.mms=s.mms;if(s.mms&&s.mms.t&&s.mms.t!==SERVER.mmsT)await pullMms();}
   catch(e){SERVER.why=`${step} 실패 · ${String(e&&e.message||e).slice(0,80)} · ${hhmm(new Date())}`;console.warn('pollServer',SERVER.why,e);
     if(step==='화면 반영')return;   // 서버는 응답함 — 화면 쪽 오류는 연결 끊김으로 보지 않음
@@ -3392,7 +3306,7 @@ async function applySokboPending(){
   }
 }
 function setupData(){
-  $('#dataBtn').onclick=openModal;setupAI();
+  $('#dataBtn').onclick=openModal;
   $('#uOut').onclick=logout;
   $('#dmClose').onclick=closeModal;
   $('#dmBody').addEventListener('click',e=>{if(e.target.closest('#motionTgl')){try{localStorage.setItem('b365-motion',REDUCED?'on':'off');}catch(x){}location.reload();}});
@@ -3867,6 +3781,7 @@ select(sel);
 renderAll();
 setTimeout(()=>{if(!WALL.on)toast(isMobile()?'한 손가락으로 끌어 이동 · 두 손가락으로 확대·회전':'끌어서 이동 · 휠로 확대 · 오른쪽 버튼으로 끌면 회전','act');},900);
 setInterval(tick,2000);
+setInterval(()=>{if(view==='weather'&&SERVER)pullWeather();},10*60e3);   // 날씨: 서버 캐시 30분, 화면은 10분마다 확인
 setupWall();
 setupCfg();
 requestAnimationFrame(frame);
