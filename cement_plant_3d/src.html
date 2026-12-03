@@ -799,7 +799,14 @@ function paintIcons(root=document){$$('[data-ic]',root).forEach(el=>{if(el.datas
 const ST={ok:'정상',warn:'주의',bad:'이탈',none:'데이터 없음',stop:'가동 중단'};
 const RANK={none:-1,stop:-1,ok:0,warn:1,bad:2};
 /* 가동 중단: 킬른은 DCS 원료 투입량 ≤ 1 t/h, DCS가 없으면 관리기준 설정의 정지·보수 기간(오늘 기준) */
-function isStopped(e){if(!e)return false;if(e.kref)return isStopped(E[e.kref]);if(!e.kiln){if(e.id&&e.id[0]==='R'&&downOn(e.id,todayStr())==='stop')return true;if(!e.params.load||e.stop===undefined)return false;const l=e.params.load;if(l.has)return l.v<=5;return !!e.stop;}const f=e.params.feed;if(f.has)return f.v<=1;return !!downOn(e.id,todayStr());}
+/* R/M 가동 판정: ① MMS 실측 부하가 있으면 그것  ② 가동 중단 기간 — 단, 끝일 없는 중단인데 그 R/M이 원료를 보내는 킬른이 가동 중이면 R/M도 가동
+   (킬른은 원료 사일로 재고로 몇 시간밖에 못 버팀 → 킬른이 며칠째 돌면 R/M도 돌고 있는 것. 현장 지적 2026-12-03: 4호 킬른 가동 중인데 4R/M 정지로 보임) */
+const rmKiln=id=>{const m=RM_DEF.find(x=>x.id===id),r=m&&RS_DEF.find(x=>x.id===m.to);return r?r.k:null;};
+const openStop=(id,day)=>(CFG.down||[]).some(x=>x.k===id&&x.kind==='stop'&&!x.to&&!autoTo(x)&&(!x.from||day>=x.from));
+function isStopped(e){if(!e)return false;if(e.kref)return isStopped(E[e.kref]);if(!e.kiln){const l=e.params.load,rm=!!(e.id&&RM_DEF.some(x=>x.id===e.id));
+  if(rm&&l&&l.has)return l.v<=5;
+  if(e.id&&e.id[0]==='R'&&downOn(e.id,todayStr())==='stop'){const k=rm&&rmKiln(e.id);return !(k&&openStop(e.id,todayStr())&&E[k]&&!isStopped(E[k]));}
+  if(!l||e.stop===undefined)return false;if(l.has)return l.v<=5;if(rm){const k=rmKiln(e.id);if(k&&E[k])return isStopped(E[k]);}return !!e.stop;}const f=e.params.feed;if(f.has)return f.v<=1;return !!downOn(e.id,todayStr());}
 function P(label,unit,v,lo,hi,dp,noise,o={}){return Object.assign({label,unit,v,base:v,target:v,lo,hi,dp,noise,hist:[]},o);}
 /* 분석 항목: 값은 QMS 데이터에서만 옵니다 (없으면 '—') */
 const QA=(label,unit,dp,src,fld,o={})=>P(label,unit,0,null,null,dp,0,Object.assign({ana:1,src,fld,spc:1},o));
@@ -897,7 +904,7 @@ const TAB=Object.fromEntries(TABS.map(t=>[t.id,t]));
 const AREAS=[{id:'raw',name:'원료'},{id:'burn',name:'소성'},{id:'grind',name:'분쇄'},{id:'ship',name:'출하'},{id:'qc',name:'품질'}];
 const AREA=Object.fromEntries(AREAS.map(a=>[a.id,a]));
 /* 원료밀(R/M) · 원료 사일로 · 클링커 사일로 · 시멘트 밀(C/M) · 시멘트 사일로 */
-const RM_DEF=[{id:'RM3',code:'RM-3',n:'3',tab:'A',cap:200,z:-46,to:'RS3',stop:1},{id:'RM4',code:'RM-4',n:'4',tab:'A',cap:200,z:-38,to:'RS4',stop:1},{id:'RM5',code:'RM-5',n:'5',tab:'A',cap:210,z:-30,to:'RS5'},{id:'RM51',code:'RM-5-1',n:'5-1',tab:'A',cap:150,z:-22,to:'RS5'},{id:'RM6',code:'RM-6',n:'6',tab:'B',cap:520,z:-9,to:'RS62'},{id:'RM7',code:'RM-7',n:'7',tab:'B',cap:520,z:5,to:'RS72'}];
+const RM_DEF=[{id:'RM3',code:'RM-3',n:'3',tab:'A',cap:200,z:-46,to:'RS3',stop:1},{id:'RM4',code:'RM-4',n:'4',tab:'A',cap:200,z:-38,to:'RS4'},{id:'RM5',code:'RM-5',n:'5',tab:'A',cap:210,z:-30,to:'RS5'},{id:'RM51',code:'RM-5-1',n:'5-1',tab:'A',cap:150,z:-22,to:'RS5'},{id:'RM6',code:'RM-6',n:'6',tab:'B',cap:520,z:-9,to:'RS62'},{id:'RM7',code:'RM-7',n:'7',tab:'B',cap:520,z:5,to:'RS72'}];
 const RS_DEF=[{id:'RS3',code:'RS-3',n:'3',tab:'A',x:18,z:-44,k:'K3',cap:3000},{id:'RS4',code:'RS-4',n:'4',tab:'A',x:18,z:-35,k:'K4',cap:3000},{id:'RS5',code:'RS-5',n:'5',tab:'A',x:18,z:-26,k:'K5',cap:3000},
   {id:'RS61',code:'RS-6-1',n:'6-1',tab:'B',x:14,z:-11,k:'K6',cap:8000},{id:'RS62',code:'RS-6-2',n:'6-2',tab:'B',x:20,z:-11,k:'K6',cap:8000},{id:'RS71',code:'RS-7-1',n:'7-1',tab:'B',x:14,z:3,k:'K7',cap:8000},{id:'RS72',code:'RS-7-2',n:'7-2',tab:'B',x:20,z:3,k:'K7',cap:8000}];
 const CS_DEF=[{id:'CS2',code:'CS-2',n:'2',tab:'A',x:97,z:-44,cap:15000},{id:'CS4',code:'CS-4',n:'4',tab:'A',x:97,z:-35,cap:15000},{id:'CS5',code:'CS-5',n:'5',tab:'A',x:97,z:-26,cap:15000},
@@ -1887,7 +1894,7 @@ const _v=typeof THREE!=='undefined'?new THREE.Vector3():null;
 let TAGF=0,NOTAGS=false;   // NOTAGS: 설비·차량 이름표 숨김 (지도 오른쪽 이름표 버튼)
 /* 이름표 비킬 자리 후보: 원래 위치에서 가까운 순 (위아래 한 칸이 좌우 한 칸보다 가까움) */
 const TAG_CAND=(()=>{const c=[];for(let j=-5;j<=4;j++)for(let i=-2;i<=2;i++)c.push([i,j]);return c.sort((a,b)=>(Math.abs(a[1])+Math.abs(a[0])*1.3+(a[1]>0?.1:0))-(Math.abs(b[1])+Math.abs(b[0])*1.3+(b[1]>0?.1:0)));})();
-if(/[?&]debug\b/.test(location.search))window.B365DBG={get EQOBJ(){return EQOBJ;},get EQ(){return EQ;},get TAG(){return TAG;},get cam(){return cam;},get camera(){return camera;},get FERR(){return FERR;},get KILNS(){return KILNS;},get TRUCKS(){return TRUCKS;},get scene(){return scene;},homeView:()=>homeView(),get HAUL(){return HAUL;},get FLOWS(){return FLOWS;},get DHV(){return DHV;},get PORTV(){return PORTV;},flyTo:(x,z,d,th)=>flyTo(x,z,d,th)};   // 시험용 (주소에 ?debug 일 때만)
+if(/[?&]debug\b/.test(location.search))window.B365DBG={get EQOBJ(){return EQOBJ;},get EQ(){return EQ;},isStopped,get TAG(){return TAG;},get cam(){return cam;},get camera(){return camera;},get FERR(){return FERR;},get KILNS(){return KILNS;},get TRUCKS(){return TRUCKS;},get scene(){return scene;},homeView:()=>homeView(),get HAUL(){return HAUL;},get FLOWS(){return FLOWS;},get DHV(){return DHV;},get PORTV(){return PORTV;},flyTo:(x,z,d,th)=>flyTo(x,z,d,th)};   // 시험용 (주소에 ?debug 일 때만)
 function placeTags(){
   const st=$('#stage');const w=st.clientWidth,h=st.clientHeight;
   if(BLAST.ph)QRY_DEF.forEach(d=>{const t=TAG['eq'+d.id],sm=t&&t.querySelector('small');if(sm&&sm.textContent!==BLAST.ph){sm.textContent=BLAST.ph;t._w=0;}});   // 발파 초읽기 글자를 먼저 바꾸고 이름표 자리 잡기
