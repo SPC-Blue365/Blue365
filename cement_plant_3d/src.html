@@ -1413,13 +1413,13 @@ function buildPlant(){
     conveyor([[-6.5,.8,o.z],[-1,8,o.z]],'lime',3,L);});                                       // 리클레이머 → R/M 분배
   conveyor([[-1,8,MZ(-48)],[-1,8,MZ(-20)]],'lime',6,'A');
   conveyor([[-1,8,MZ(-12)],[-1,8,MZ(8)]],'lime',5,'B');
-  RM_DEF.forEach(d=>{const r=RS_DEF.find(x=>x.id===d.to),big=d.tab==='B';conveyor([[big?9.5:8.5,big?11:9,d.z],[r.x,big?18.5:16.5,r.z]],'meal',3,d.tab);});
-  RS_DEF.forEach(r=>{const k=KILN_DEF.find(d=>'K'+d.n===r.k),big=k.line==='B',W=big?9:7;conveyor([[r.x,big?18:16,r.z],[30-W/2,big?30:24,k.z]],'meal',3,r.tab);});
+  RM_DEF.forEach(d=>{const r=RS_DEF.find(x=>x.id===d.to),big=d.tab==='B';conveyor([[big?9.5:8.5,big?11:9,d.z],[r.x,big?18.5:16.5,r.z]],'meal',3,d.tab).on=()=>!isStopped(E[d.id]);});   // R/M 가동 중일 때만
+  RS_DEF.forEach(r=>{const k=KILN_DEF.find(d=>'K'+d.n===r.k),big=k.line==='B',W=big?9:7;conveyor([[r.x,big?18:16,r.z],[30-W/2,big?30:24,k.z]],'meal',3,r.tab).on=()=>!isStopped(E[r.k]);});   // 킬른 가동 중일 때만
   // 쿨러 → 클링커 사일로: 3~5호 킬른은 앞의 2·4·5호 사일로로 각각
-  KILN_DEF.filter(k=>k.line==='A').forEach((k,i)=>{const cs=CS_DEF.filter(c=>c.tab==='A')[i];conveyor([[85,1.5,k.z],[cs.x,12,cs.z]],'clk',4,'A');});
+  KILN_DEF.filter(k=>k.line==='A').forEach((k,i)=>{const cs=CS_DEF.filter(c=>c.tab==='A')[i];conveyor([[85,1.5,k.z],[cs.x,12,cs.z]],'clk',4,'A').on=()=>!isStopped(E['K'+k.n]);});   // 킬른 가동 중일 때만 (3호 정지 → 2호 사일로 투입 멈춤)
   // 6·7호 킬른 → 모음 벨트 → 6-1~6-3(앞줄)·6-4~6-6(뒷줄) 위 분배 벨트 = 어느 사일로에나 투입
   {const kb=KILN_DEF.filter(k=>k.line==='B'),rows=[...new Set(CS_DEF.filter(c=>c.tab==='B').map(c=>c.z))],zs=[...kb.map(k=>k.z),...rows],x0=90.5,y0=14.5,xe=Math.max(...CS_DEF.filter(c=>c.tab==='B').map(c=>c.x))+4;
-   kb.forEach(k=>conveyor([[85,2,k.z],[x0,y0,k.z]],'clk',3,'B'));
+   kb.forEach(k=>{conveyor([[85,2,k.z],[x0,y0,k.z]],'clk',3,'B').on=()=>!isStopped(E['K'+k.n]);});
    conveyor([[x0,y0,Math.min(...zs)],[x0,y0,Math.max(...zs)]],'clk',3,'B');
    rows.forEach(z=>conveyor([[x0,y0,z],[xe,y0,z]],'clk',5,'B'));
   // 클링커 사일로 → 시멘트 밀: 사일로 아래 인출 벨트 2줄 → 시멘트 밀 위 투입 벨트 (7호 C/M은 6·7호 클링커만)

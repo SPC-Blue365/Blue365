@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 </head>
 <body>
-<meta name="b365-build" content="2026-12-03 08:16">
+<meta name="b365-build" content="2026-12-03 15:14">
 <title>Blue365 공정 지도</title>
 <style>
 /* 레이아웃: 왼쪽 세로 메뉴 + 상단 바 + 전체 화면 3D 공정 지도 위에 흰 카드 오버레이 (Blue365 UI) */
@@ -605,7 +605,7 @@ table.ks td.r,table.ks th.r{text-align:right}
     <div id="areaNav" style="max-height:300px"></div>
     <div class="grp" id="kilnGrp"><span>킬른 호기</span><button type="button" id="kilnToggle" aria-label="킬른 호기 접기" aria-expanded="true"><span data-ic="chevD"></span></button></div>
     <div id="kilnNav" style="max-height:300px;display:flex;flex-direction:column;gap:2px;overflow:hidden;transition:max-height .3s var(--ease)"></div>
-    <div class="side-foot"><div class="ver" id="verTxt" title="화면 파일 버전 (만든 시각)">버전 2026-12-03 08:16</div><button class="nav" type="button" id="collapseBtn" aria-label="메뉴 접기"><span data-ic="chevsL"></span><span>메뉴 접기</span></button></div>
+    <div class="side-foot"><div class="ver" id="verTxt" title="화면 파일 버전 (만든 시각)">버전 2026-12-03 15:14</div><button class="nav" type="button" id="collapseBtn" aria-label="메뉴 접기"><span data-ic="chevsL"></span><span>메뉴 접기</span></button></div>
   </aside>
 
   <div class="main">
@@ -2104,13 +2104,13 @@ function buildPlant(){
     conveyor([[-6.5,.8,o.z],[-1,8,o.z]],'lime',3,L);});                                       // 리클레이머 → R/M 분배
   conveyor([[-1,8,MZ(-48)],[-1,8,MZ(-20)]],'lime',6,'A');
   conveyor([[-1,8,MZ(-12)],[-1,8,MZ(8)]],'lime',5,'B');
-  RM_DEF.forEach(d=>{const r=RS_DEF.find(x=>x.id===d.to),big=d.tab==='B';conveyor([[big?9.5:8.5,big?11:9,d.z],[r.x,big?18.5:16.5,r.z]],'meal',3,d.tab);});
-  RS_DEF.forEach(r=>{const k=KILN_DEF.find(d=>'K'+d.n===r.k),big=k.line==='B',W=big?9:7;conveyor([[r.x,big?18:16,r.z],[30-W/2,big?30:24,k.z]],'meal',3,r.tab);});
+  RM_DEF.forEach(d=>{const r=RS_DEF.find(x=>x.id===d.to),big=d.tab==='B';conveyor([[big?9.5:8.5,big?11:9,d.z],[r.x,big?18.5:16.5,r.z]],'meal',3,d.tab).on=()=>!isStopped(E[d.id]);});   // R/M 가동 중일 때만
+  RS_DEF.forEach(r=>{const k=KILN_DEF.find(d=>'K'+d.n===r.k),big=k.line==='B',W=big?9:7;conveyor([[r.x,big?18:16,r.z],[30-W/2,big?30:24,k.z]],'meal',3,r.tab).on=()=>!isStopped(E[r.k]);});   // 킬른 가동 중일 때만
   // 쿨러 → 클링커 사일로: 3~5호 킬른은 앞의 2·4·5호 사일로로 각각
-  KILN_DEF.filter(k=>k.line==='A').forEach((k,i)=>{const cs=CS_DEF.filter(c=>c.tab==='A')[i];conveyor([[85,1.5,k.z],[cs.x,12,cs.z]],'clk',4,'A');});
+  KILN_DEF.filter(k=>k.line==='A').forEach((k,i)=>{const cs=CS_DEF.filter(c=>c.tab==='A')[i];conveyor([[85,1.5,k.z],[cs.x,12,cs.z]],'clk',4,'A').on=()=>!isStopped(E['K'+k.n]);});   // 킬른 가동 중일 때만 (3호 정지 → 2호 사일로 투입 멈춤)
   // 6·7호 킬른 → 모음 벨트 → 6-1~6-3(앞줄)·6-4~6-6(뒷줄) 위 분배 벨트 = 어느 사일로에나 투입
   {const kb=KILN_DEF.filter(k=>k.line==='B'),rows=[...new Set(CS_DEF.filter(c=>c.tab==='B').map(c=>c.z))],zs=[...kb.map(k=>k.z),...rows],x0=90.5,y0=14.5,xe=Math.max(...CS_DEF.filter(c=>c.tab==='B').map(c=>c.x))+4;
-   kb.forEach(k=>conveyor([[85,2,k.z],[x0,y0,k.z]],'clk',3,'B'));
+   kb.forEach(k=>{conveyor([[85,2,k.z],[x0,y0,k.z]],'clk',3,'B').on=()=>!isStopped(E['K'+k.n]);});
    conveyor([[x0,y0,Math.min(...zs)],[x0,y0,Math.max(...zs)]],'clk',3,'B');
    rows.forEach(z=>conveyor([[x0,y0,z],[xe,y0,z]],'clk',5,'B'));
   // 클링커 사일로 → 시멘트 밀: 사일로 아래 인출 벨트 2줄 → 시멘트 밀 위 투입 벨트 (7호 C/M은 6·7호 클링커만)
@@ -4022,7 +4022,7 @@ async function handleFiles(list){
 function statHTML(){
   const m=QMETA||{};
   let h=`<div class="stat"><div class="row"><span>지금 분석값</span>${m.source==='embedded'?'<span class="badge s-idle">내장 기본 데이터</span>':SERVER?'<span class="badge s-act">팀 공유 데이터</span>':'<span class="badge s-act">올린 파일 (이 PC)</span>'}</div>`;
-  h+=`<div class="row"><span>화면 버전</span><b class="num">2026-12-03 08:16</b></div>`;
+  h+=`<div class="row"><span>화면 버전</span><b class="num">2026-12-03 15:14</b></div>`;
   h+=`<div class="row"><span>파일</span><b>${esc(m.fileName||'-')}</b></div><div class="row"><span>기간</span><b>${QD&&QD.from?QD.from+' ~ '+QD.to:'-'}</b></div>`;
   {const ids=['K3','K4','K5','K6','K7','RM3','RM4','RM5','RM51','RM6','RM7'].filter(id=>E[id]&&((CFG.down||[]).some(x=>x.k===id)||QAUTO.some(a=>a.k===id)));
    if(ids.length)h+=`<div class="row"><span>가동 판단</span><b style="white-space:normal;text-align:right">${ids.map(id=>`${esc(E[id].name)} ${runWhy(id)}`).join('<br>')}</b></div>`;}
@@ -4213,7 +4213,7 @@ function setupWall(){
   if(start&&!isMobile())setWall(true);
 }
 /* 새 화면 버전 자동 반영: 서버의 화면 파일이 바뀌면 스스로 다시 엽니다 (상황판은 새로고침할 사람이 없으므로) */
-const BUILD='2026-12-03 08:16';
+const BUILD='2026-12-03 15:14';
 function checkPageVersion(s){
   if(!s||!s.page||BUILD.indexOf('B365_BUILD')>=0||s.page===BUILD)return;
   let tried=null;try{tried=sessionStorage.getItem('b365-reload');}catch(e){}
