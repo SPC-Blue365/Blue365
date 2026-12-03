@@ -647,6 +647,91 @@ def mms_once(cl: MMSClient, items: list, fmt: str) -> dict:
     return {"vals": out, "tags": len(tags), "got": len(vals), "items": n}
 
 
+# ── MMS 이력: 10분 평균을 날짜별 파일(data/mms_hist/YYYY-MM-DD.jsonl)에 한 줄씩 → 기간 그래프용 ──
+MMSH_KEEP_DAYS = 400
+MMSH = {"b": None, "sum": {}}      # 지금 모으는 10분 구간 {"b": "YYYY-MM-DDTHH:M0", "sum": {"K5|feed": [합, 개수]}}
+MMSH_LOCK = threading.Lock()
+
+
+def mmsh_dir() -> Path:
+    return STORE.dir / "mms_hist"
+
+
+def _mmsh_flush_locked() -> None:
+    b, sm = MMSH["b"], MMSH["sum"]
+    if not b or not sm:
+        return
+    row = {"t": b[11:16], "v": {k: round(a / n, 4) for k, (a, n) in sm.items() if n}}
+    d = mmsh_dir()
+    d.mkdir(parents=True, exist_ok=True)
+    with open(d / f"{b[:10]}.jsonl", "a", encoding="utf-8") as f:
+        f.write(json.dumps(row, ensure_ascii=False, separators=(",", ":")) + "\n")
+    old = (dt.date.fromisoformat(b[:10]) - dt.timedelta(days=MMSH_KEEP_DAYS)).isoformat()
+    for x in d.glob("*.jsonl"):
+        if x.stem < old:
+            x.unlink(missing_ok=True)
+
+
+def mmsh_add(vals: dict, now: dt.datetime) -> None:
+    """MMS 한 번 받은 값을 10분 구간 평균에 더함. 구간이 바뀌면 앞 구간을 파일에 씀"""
+    b = now.strftime("%Y-%m-%dT%H:") + f"{now.minute // 10 * 10:02d}"
+    with MMSH_LOCK:
+        if MMSH["b"] != b:
+            try:
+                _mmsh_flush_locked()
+            except OSError as e:
+                log(f"MMS 이력 저장 실패: {e}")
+            MMSH.update(b=b, sum={})
+        for eid, kv in vals.items():
+            for k, v in kv.items():
+                if isinstance(v, (int, float)) and v == v:
+                    a = MMSH["sum"].setdefault(f"{eid}|{k}", [0.0, 0])
+                    a[0] += v
+                    a[1] += 1
+
+
+def mmsh_read(eid: str, key: str, d0: str, d1: str) -> dict:
+    """기간 그래프: 31일 이하는 10분 평균, 그보다 길면 1시간 평균"""
+    try:
+        a, b = dt.date.fromisoformat(d0), dt.date.fromisoformat(d1)
+    except (TypeError, ValueError):
+        raise ValueError("날짜 형식은 YYYY-MM-DD 입니다") from None
+    if a > b:
+        raise ValueError("시작일이 끝일보다 늦습니다")
+    if (b - a).days > 365:
+        raise ValueError("한 번에 최대 366일까지 볼 수 있습니다")
+    if not re.fullmatch(r"[A-Za-z0-9_\-]{1,40}", eid or "") or not re.fullmatch(r"[A-Za-z0-9_\-]{1,40}", key or ""):
+        raise ValueError("설비·항목 이름이 올바르지 않습니다")
+    k, pts = f"{eid}|{key}", []
+    day = a
+    while day <= b:
+        f = mmsh_dir() / f"{day.isoformat()}.jsonl"
+        if f.exists():
+            for ln in f.read_text("utf-8", errors="replace").splitlines():
+                try:
+                    o = json.loads(ln)
+                except ValueError:
+                    continue
+                v = (o.get("v") or {}).get(k)
+                if isinstance(v, (int, float)):
+                    pts.append([f"{day.isoformat()}T{o.get('t', '00:00')}", v])
+        day += dt.timedelta(days=1)
+    with MMSH_LOCK:   # 아직 파일에 안 쓴 지금 구간도 붙임
+        cb, c = MMSH["b"], MMSH["sum"].get(k)
+        if cb and c and c[1] and d0 <= cb[:10] <= d1:
+            pts.append([cb, round(c[0] / c[1], 4)])
+    step = "10분 평균"
+    if (b - a).days > 30:
+        hh = {}
+        for t, v in pts:
+            h = hh.setdefault(t[:13], [0.0, 0])
+            h[0] += v
+            h[1] += 1
+        pts = [[t + ":00", round(x / n, 4)] for t, (x, n) in sorted(hh.items())]
+        step = "1시간 평균"
+    return {"eq": eid, "key": key, "from": a.isoformat(), "to": b.isoformat(), "step": step, "pts": pts}
+
+
 def mms_loop(map_path: Path, every: int) -> None:
     MMS.update(on=True, every=every, map=map_path.name)
     cl, items, mt = None, [], None
@@ -695,6 +780,7 @@ def mms_loop(map_path: Path, every: int) -> None:
                 raise MMSError("값이 하나도 오지 않았습니다 — 다음 주기에 다시 로그인합니다")
             now = dt.datetime.now().isoformat(timespec="seconds")
             MMSV.update(t=now, vals=r["vals"])
+            mmsh_add(r["vals"], dt.datetime.fromisoformat(now))
             MMS.update(ok=True, err="", last=now, fmt=fmt, tags=r["tags"], got=r["got"], items=r["items"], skip=len(items) - r["items"])
         except MMSKicked as e:
             log(f"MMS: {e}")
@@ -2016,6 +2102,15 @@ class Handler(BaseHTTPRequestHandler):
                 return
             d, _ = sokbo_read()
             return self._send(200, dict(d, hist=sokhist_read())) if d else self._send(404, {"error": "아직 올라온 출하속보가 없습니다", "hist": sokhist_read()})
+        if path == "/api/mms/hist":
+            if not self._need("viewer"):
+                return
+            qs = parse_qs(urlparse(self.path).query)
+            g = lambda n: qs.get(n, [""])[0]
+            try:
+                return self._send(200, mmsh_read(g("eq"), g("key"), g("from"), g("to")))
+            except ValueError as e:
+                return self._send(400, {"error": str(e) or "날짜 형식은 YYYY-MM-DD 입니다"})
         if path == "/api/mms":
             if not self._need("viewer"):
                 return

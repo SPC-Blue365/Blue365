@@ -376,6 +376,33 @@ td.st-warn{color:var(--warn);font-weight:700} td.st-bad{color:var(--bad);font-we
 .chart .tg{stroke:var(--fg2);stroke-dasharray:4 4;stroke-width:1.2}
 .chart .tgl{fill:var(--fg2);font-size:11px;font-weight:600;font-family:var(--font)}
 .chart .band{fill:var(--accent);opacity:.1}
+.tvhit{cursor:zoom-in;position:relative}
+.tvhit::after{content:'↗ 기간 그래프';position:absolute;right:10px;bottom:8px;font-size:11.5px;font-weight:600;color:var(--accent);background:var(--card);border:1px solid var(--line);border-radius:999px;padding:2px 8px;opacity:0;transition:opacity .2s var(--ease);pointer-events:none}
+.tvhit:hover::after,.tvhit:focus-visible::after{opacity:1}
+@media (hover:none){.tvhit::after{opacity:.9}}
+.spark.tvhit::after{bottom:auto;top:6px}
+.mbox.tvbox{width:min(1000px,100%)}
+.tvctl{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.tvctl select,.tvctl input[type=date]{border:1px solid var(--line);border-radius:10px;padding:6px 8px;font:inherit;font-size:13px;background:var(--card);color:var(--fg);max-width:100%}
+.tvctl .tvd{display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap}
+.tvctl #tvXls{margin-left:auto;display:inline-flex;align-items:center;gap:6px}
+.tvctl #tvXls:disabled{opacity:.45;cursor:not-allowed}
+.tvhead h3{margin:0;font-size:19px;line-height:1.4;letter-spacing:-.01em}.tvhead h3 em{font-style:normal;color:var(--accent)}.tvhead h3 em.bad{color:var(--bad)}
+.tvhead small{color:var(--fg3);font-size:12.5px}
+.tvwrap{position:relative;background:var(--preview);border-radius:14px;padding:8px}
+.tvc{width:100%;height:auto;display:block;touch-action:pan-y}
+.tvc text{fill:var(--fg3);font-size:11px}.tvc .grid{stroke:var(--line);stroke-width:1}
+.tvc .band{fill:var(--accent);opacity:.08}.tvc .lim{stroke:var(--bad);stroke-width:1.2;stroke-dasharray:5 4;opacity:.8}.tvc .ctr{stroke:var(--fg3);stroke-width:1.2;stroke-dasharray:2 3}
+.tvc .limt{fill:var(--fg2);font-size:10.5px}
+.tvc .ln{fill:none;stroke:var(--accent);stroke-width:2;stroke-linejoin:round}
+.tvc circle{fill:var(--accent)}.tvc circle.o{fill:var(--bad)}.tvc .cx{stroke:var(--fg3);stroke-dasharray:3 3}.tvc .cp{fill:var(--card);stroke:var(--accent);stroke-width:2.5}
+.tvc .ov{fill:transparent;cursor:crosshair}
+.tvtip{position:absolute;transform:translateX(-50%);background:var(--fg);color:var(--card);border-radius:10px;padding:6px 10px;font-size:12px;pointer-events:none;white-space:nowrap;box-shadow:var(--shadow);display:flex;flex-direction:column;align-items:center}
+.tvtip small{opacity:.75;font-size:11px}.tvtip b{font-size:14px}
+.tvst{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
+.tvst>div{background:var(--preview);border-radius:12px;padding:8px 10px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.tvst span{font-size:11.5px;color:var(--fg3)}.tvst b{font-size:16px;font-variant-numeric:tabular-nums}.tvst small{font-size:11px;color:var(--fg3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (max-width:760px){.tvst{grid-template-columns:repeat(3,1fr)}.tvctl #tvXls{margin-left:0}.tvhead h3{font-size:16.5px}}
 .chart .lim{stroke:var(--accent);stroke-width:1;stroke-dasharray:3 4;opacity:.7}
 .chart .ln{fill:none;stroke:var(--accent);stroke-width:2;stroke-linejoin:round}
 .chart .pt{fill:var(--accent)}
@@ -705,6 +732,13 @@ table.ks td.r,table.ks th.r{text-align:right}
     <div class="sheet-handle"></div>
     <div class="mh"><div><div class="eyebrow">설정</div><h2 id="cfTitle">관리기준 설정</h2></div><button class="icon-btn" type="button" id="cfClose" aria-label="닫기"><span data-ic="x"></span></button></div>
     <form id="cfBody" style="display:flex;flex-direction:column;gap:14px"></form>
+  </div>
+</div>
+<div class="modal" id="tvModal" hidden>
+  <div class="mbox tvbox" role="dialog" aria-modal="true" aria-labelledby="tvTitle">
+    <div class="sheet-handle"></div>
+    <div class="mh"><div><div class="eyebrow" id="tvEb">기간 그래프</div><h2 id="tvTitle">기간 그래프</h2></div><button class="icon-btn" type="button" id="tvClose" aria-label="닫기"><span data-ic="x"></span></button></div>
+    <div id="tvBody" style="display:flex;flex-direction:column;gap:12px"></div>
   </div>
 </div>
 <div class="toasts" id="toasts" aria-live="polite"></div>
@@ -1894,7 +1928,7 @@ const _v=typeof THREE!=='undefined'?new THREE.Vector3():null;
 let TAGF=0,NOTAGS=false;   // NOTAGS: 설비·차량 이름표 숨김 (지도 오른쪽 이름표 버튼)
 /* 이름표 비킬 자리 후보: 원래 위치에서 가까운 순 (위아래 한 칸이 좌우 한 칸보다 가까움) */
 const TAG_CAND=(()=>{const c=[];for(let j=-5;j<=4;j++)for(let i=-2;i<=2;i++)c.push([i,j]);return c.sort((a,b)=>(Math.abs(a[1])+Math.abs(a[0])*1.3+(a[1]>0?.1:0))-(Math.abs(b[1])+Math.abs(b[0])*1.3+(b[1]>0?.1:0)));})();
-if(/[?&]debug\b/.test(location.search))window.B365DBG={get EQOBJ(){return EQOBJ;},get EQ(){return EQ;},isStopped,get TAG(){return TAG;},get cam(){return cam;},get camera(){return camera;},get FERR(){return FERR;},get KILNS(){return KILNS;},get TRUCKS(){return TRUCKS;},get scene(){return scene;},homeView:()=>homeView(),get HAUL(){return HAUL;},get FLOWS(){return FLOWS;},get DHV(){return DHV;},get PORTV(){return PORTV;},flyTo:(x,z,d,th)=>flyTo(x,z,d,th)};   // 시험용 (주소에 ?debug 일 때만)
+if(/[?&]debug\b/.test(location.search))window.B365DBG={get EQOBJ(){return EQOBJ;},get EQ(){return EQ;},isStopped,openTV,get TAG(){return TAG;},get cam(){return cam;},get camera(){return camera;},get FERR(){return FERR;},get KILNS(){return KILNS;},get TRUCKS(){return TRUCKS;},get scene(){return scene;},homeView:()=>homeView(),get HAUL(){return HAUL;},get FLOWS(){return FLOWS;},get DHV(){return DHV;},get PORTV(){return PORTV;},flyTo:(x,z,d,th)=>flyTo(x,z,d,th)};   // 시험용 (주소에 ?debug 일 때만)
 function placeTags(){
   const st=$('#stage');const w=st.clientWidth,h=st.clientHeight;
   if(BLAST.ph)QRY_DEF.forEach(d=>{const t=TAG['eq'+d.id],sm=t&&t.querySelector('small');if(sm&&sm.textContent!==BLAST.ph){sm.textContent=BLAST.ph;t._w=0;}});   // 발파 초읽기 글자를 먼저 바꾸고 이름표 자리 잡기
@@ -2123,6 +2157,203 @@ function sparkSVG(p){
   s+=`<path class="area" d="${d} L${W} ${H} L0 ${H} Z"/><path class="ln" d="${d}" vector-effect="non-scaling-stroke"/>`;
   return s+'</svg>';
 }
+/* =========================================================
+   기간 그래프 — 그래프를 누르면 기간을 골라 크게 보고 엑셀로 내려받기 (현장 요청 2026-12-03)
+   자료: QMS 분석·DCS(시료값 14일 / 일평균) · MMS 실측(서버 10분 평균 이력) · 출하속보·재고현황(받은 값) · 가상값(화면을 연 뒤 값만)
+   ========================================================= */
+const TV={spec:null,item:null,field:null,pre:(()=>{try{return localStorage.getItem('b365-tv-pre')||'30';}catch(e){return '30';}})(),from:'',to:'',res:null,err:'',busy:false,seq:0,last:null};
+const TV_PRE=[['1','1일'],['7','7일'],['30','30일'],['90','90일'],['365','1년'],['all','전체']];
+const addDays=(s,n)=>{const d=dayDate(s);d.setDate(d.getDate()+n);return ymd(d);};
+const tvKind=p=>!p?'sim':p.mms?'mms':(p.src&&QD&&QD.streams&&QD.streams[p.src]&&!p.sok&&!p.yd)?'qms':p.sok?'sok':p.yd?'yd':'sim';
+const tvQTo=()=>{const t=todayStr();return QD&&QD.to?(QD.to>t?t:QD.to):t;};
+async function tvParamGet(e,k,from,to){
+  const p=e.params[k],kind=tvKind(p),lo=dayDate(from).getTime(),hi=dayDate(to).getTime()+864e5,inR=t=>t>=lo&&t<hi;
+  const base={unit:p.unit||'',dp:p.dp??1,lo:p.lo??null,hi:p.hi??null,label:p.label,kind};
+  if(kind==='qms'){
+    const s=QD.streams[p.src],m=p.mult||1,fi=s.f.indexOf(p.fld),di=s.df.indexOf(p.fld),src=p.src.startsWith('dcs:')?'DCS (QMS 파일)':'QMS 분석';
+    const raw=fi<0?[]:s.r.filter(r=>r[1+fi]!=null).map(r=>[tsDate(r[0]).getTime(),r[1+fi]*m]);
+    if(raw.length&&from>=ymd(new Date(raw[0][0]))&&(hi-lo)/864e5<=14)return {...base,pts:raw.filter(x=>inR(x[0])),gran:'시료값',src,daily:false};
+    return {...base,pts:di<0?[]:s.d.filter(x=>x[2+di]!=null&&x[0]>=from&&x[0]<=to).map(x=>[dayDate(x[0]).getTime(),x[2+di]*m]),gran:'일평균',src,daily:true,
+      note:raw.length?'시료값은 QMS 마지막 날짜 기준 최근 14일만 있어, 그보다 긴 기간은 일평균으로 보여 줍니다.':''};
+  }
+  if(kind==='mms'){
+    let pts=[],gran='10분 평균',err='';
+    if(SERVER){try{const r=await fetch(`api/mms/hist?eq=${encodeURIComponent(e.id)}&key=${encodeURIComponent(k)}&from=${from}&to=${to}`,{cache:'no-store',credentials:'same-origin'});
+      if(r.status===401){toLogin();return {...base,pts:[]};}const j=await r.json();if(!r.ok)throw new Error(j.error||('서버 응답 '+r.status));pts=j.pts.map(x=>[new Date(x[0]).getTime(),x[1]]);gran=j.step;}
+      catch(x){err=String(x&&x.message||x);}}
+    const last=pts.length?pts[pts.length-1][0]:0,ses=(p.times||[]).map((t,i)=>[+t,p.hist[i]]).filter(x=>x[0]>last+60000&&inR(x[0])&&x[1]!=null);   // 이력 파일에 아직 없는 최근 값
+    return {...base,pts:pts.concat(ses),gran:pts.length?gran:'이 화면이 받은 실측값',src:'MMS 실측',daily:false,err,
+      note:!SERVER?'파일로 연 화면은 서버 이력이 없어 이 화면이 받은 값만 보입니다.':!pts.length?'서버가 MMS 이력을 모으기 시작한 뒤(이번 업데이트 이후)부터 10분 평균으로 쌓입니다.':''};
+  }
+  if(kind==='sok'||kind==='yd'){
+    const pts=(p.times||[]).map((t,i)=>[+t,p.hist[i]]).filter(x=>inR(x[0])&&x[1]!=null);
+    return {...base,pts,gran:kind==='sok'?'일별 (24시 기준)':'받은 시점',src:kind==='sok'?'출하속보':'원료 재고현황',daily:kind==='sok',note:'화면이 불러온 날짜만 있습니다.'};
+  }
+  const n=p.hist.length,now=Date.now();
+  return {...base,pts:p.hist.map((v,i)=>[now-(n-1-i)*2000,v]),gran:'2초 (가상)',src:'가상값',daily:false,sim:true,
+    note:'이 항목은 아직 실측(MMS·QMS)과 연결되지 않은 가상값이라 기간 이력이 없습니다. 화면을 연 뒤 최근 값만 보여 줍니다.'};
+}
+const eqFamily=e=>{const pre=e.id.replace(/[0-9].*$/,'');return EQ.filter(x=>x.id.replace(/[0-9].*$/,'')===pre&&x.params&&Object.keys(x.params).length).map(x=>({id:x.id,label:x.name}));};
+function paramSpec(eid,key,o={}){
+  const pick=it=>E[it==='all'?((runKilns()[0]||E.K5).id):it];
+  return {eb:'기간 그래프 · 설비',items:(o.all?[{id:'all',label:'가동 호기 평균'}]:[]).concat(eqFamily(E[eid])),
+    fields:it=>{const e=pick(it);return Object.entries(e.params).filter(([k,p])=>it!=='all'||tvKind(p)==='qms').sort((a,b)=>(b[0]===e.primary)-(a[0]===e.primary)).map(([k,p])=>({id:k,label:p.label+(p.unit?` (${p.unit})`:''),k:tvKind(p)}));},
+    anchor:(it,f)=>{const p=pick(it).params[f];return tvKind(p)==='qms'?tvQTo():todayStr();},
+    first:(it,f)=>{const p=pick(it).params[f];return tvKind(p)==='qms'&&QD?QD.from:null;},
+    get:async(it,f,a,b)=>{if(it!=='all')return tvParamGet(E[it],f,a,b);
+      const ks=runKilns(),rs=await Promise.all(ks.map(e=>tvParamGet(e,f,a,b))),m=new Map();
+      rs.forEach(r=>r.pts.forEach(([t,v])=>{const d=ymd(new Date(t)),x=m.get(d)||[0,0];x[0]+=v;x[1]++;m.set(d,x);}));
+      return {...(rs[0]||{unit:'',dp:1}),pts:[...m.entries()].sort().map(([d,[s,n]])=>[dayDate(d).getTime(),s/n]),gran:'일평균 · 가동 호기 평균',daily:true,note:`평균한 호기: ${ks.map(e=>e.kiln+'호').join('·')||'없음'} (가동 중인 호기)`};},
+    def:{item:o.all&&eid==='all'?'all':eid,field:key}};
+}
+function prodSpec(){
+  return {eb:'기간 그래프 · 클링커 생산',items:[{id:'all',label:'전체 합계'},...KILN_DEF.map(d=>({id:'K'+d.n,label:d.n+'호 킬른'}))],fields:()=>[{id:'tpd',label:'클링커 생산 (t/d)'}],
+    anchor:()=>todayStr(),first:()=>QD&&QD.from||null,
+    get:async(it,f,a,b)=>{const t=todayStr(),last=b>t?t:b,ids=it==='all'?KILN_DEF.map(d=>'K'+d.n):[it],pts=[];let dcs=false;
+      for(let d=a;d<=last;d=addDays(d,1)){let s=0;ids.forEach(id=>{const x=kilnDay(id,d);s+=x.tpd;if(x.src==='DCS')dcs=true;});pts.push([dayDate(d).getTime(),s]);}
+      const cap=it==='all'?(runDesign()||DESIGN_TOTAL):(KILN_DEF.find(d=>'K'+d.n===it)||{}).cap;
+      return {pts,unit:'t/d',dp:0,lo:null,hi:null,center:cap||null,centerLabel:'설계',label:'클링커 생산',gran:'일별',daily:true,src:dcs?`DCS 원료 투입량 ÷ ${CLK_FACTOR} (QMS 파일)`:'가상값',
+        note:dcs?'가동 중단 기간은 0으로 셉니다.':'QMS 파일에 DCS 원료 투입량이 없어 가상값입니다 (같은 날짜는 항상 같은 값).'};},
+    def:{item:'all',field:'tpd'}};
+}
+const SHIP_LAB={s28:'28일 강도',s7:'7일 강도',s3:'3일 강도',s1:'1일 강도',blaine:'분말도 Blaine',r45:'45 µm 잔사',ist:'초결',fst:'종결',SO3:'SO₃',MgO:'MgO',LOI:'강열감량 LOI',Cl:'Cl',Al2O3:'Al₂O₃',dens:'밀도'};   // 엑셀 시트와 같은 항목만 (모르는 열은 뺌)
+const SHIP_UNIT={s1:'MPa',s3:'MPa',s7:'MPa',s28:'MPa',blaine:'cm²/g',r45:'%',SO3:'%',MgO:'%',LOI:'%',ist:'분',fst:'분',Cl:'ppm',Al2O3:'%'};
+function shipSpec(prod,fld){
+  const F=()=>{const f=(QD&&QD.ship&&QD.ship.f)||[],L=shipLots('');return Object.keys(SHIP_LAB).filter(k=>f.includes(k)&&L.some(x=>x[k]!=null));};
+  return {eb:'기간 그래프 · 출하 시멘트',items:['1종','3종','S/C2종'].map(p=>({id:p,label:p})),fields:()=>F().map(k=>({id:k,label:(SHIP_LAB[k]||k)+(SHIP_UNIT[k]?` (${SHIP_UNIT[k]})`:'')})),
+    anchor:()=>tvQTo(),first:()=>QD&&QD.from||null,
+    get:async(it,k,a,b)=>{const L=shipLots(it).filter(x=>x.day>=a&&x.day<=b&&x[k]!=null),ks=(CFG.ks[it]||{})[k],min=['blaine','ist','s1','s3','s7','s28'].includes(k);
+      return {pts:L.map(x=>[dayDate(x.day).getTime(),+x[k],x.lot]),unit:SHIP_UNIT[k]||'',dp:['blaine','ist','fst','Cl'].includes(k)?0:['SO3','MgO','LOI','Al2O3','r45','dens'].includes(k)?2:1,lo:ks&&min?ks.v:null,hi:ks&&!min?ks.v:null,
+        limName:ks?`KS L 5201 ${it} ${min?'하한':'상한'}${ks.ok?'':' (추정)'}`:'',label:SHIP_LAB[k]||k,gran:'로트별 (채취일)',src:'QMS 출하시멘트',daily:true,lots:true,
+        note:k==='s28'?'28일 강도는 채취 28일 뒤에 나오므로 최근 로트는 비어 있을 수 있습니다.':''};},
+    def:{item:prod,field:fld}};
+}
+function tvRange(){
+  const s=TV.spec,an=s.anchor(TV.item,TV.field);
+  if(TV.pre==='custom'&&TV.from&&TV.to)return {from:TV.from,to:TV.to};
+  if(TV.pre==='all'){const f=s.first(TV.item,TV.field),min=addDays(an,-365);return {from:f&&f>min?f:min,to:an};}
+  return {from:addDays(an,-(+TV.pre-1||0)),to:an};
+}
+function openTV(code){
+  const [k,a,b]=String(code).split(':');let s;
+  if(k==='p'&&E[a])s=paramSpec(a,b&&E[a].params[b]?b:E[a].primary);
+  else if(k==='k')s=paramSpec(a==='all'?'K5':a,b||'fcao',{all:true}),s.def.item=a;
+  else if(k==='prod')s=prodSpec();
+  else if(k==='ship')s=shipSpec(a||'1종',b||'s28');
+  if(!s)return;
+  TV.spec=s;TV.item=s.def.item;TV.field=s.def.field;if(TV.pre==='custom')TV.pre='30';TV.res=null;TV.err='';
+  const m=$('#tvModal');if(m.hidden){TV.last=document.activeElement;m.hidden=false;}
+  tvLoad();setTimeout(()=>{const c=$('#tvClose');c&&c.focus();},30);
+}
+function closeTV(){$('#tvModal').hidden=true;TV.seq++;TV.last&&TV.last.focus&&TV.last.focus();}
+async function tvLoad(){
+  const {from,to}=tvRange();TV.from=from;TV.to=to;const q=++TV.seq;TV.busy=true;TV.err='';tvRender();
+  try{const r=await TV.spec.get(TV.item,TV.field,from,to);if(q!==TV.seq)return;r.pts=r.pts.filter(x=>x[1]!=null&&isFinite(x[1])).sort((x,y)=>x[0]-y[0]);TV.res=r;}
+  catch(e){if(q!==TV.seq)return;TV.res=null;TV.err=String(e&&e.message||e);}
+  TV.busy=false;tvRender();
+}
+function tvStats(r){
+  const v=r.pts.map(x=>x[1]),n=v.length;if(!n)return {n:0};
+  const avg=v.reduce((a,x)=>a+x,0)/n,sd=n>1?Math.sqrt(v.reduce((a,x)=>a+(x-avg)**2,0)/(n-1)):0;
+  let mi=0,ma=0;v.forEach((x,i)=>{if(x<v[mi])mi=i;if(x>v[ma])ma=i;});
+  const out=r.pts.filter(x=>(r.lo!=null&&x[1]<r.lo)||(r.hi!=null&&x[1]>r.hi)).length;
+  return {n,avg,sd,min:r.pts[mi],max:r.pts[ma],out,lim:r.lo!=null||r.hi!=null};
+}
+const tvT=(r,t)=>{const d=new Date(t);return r.daily?ymd(d):`${ymd(d)} ${hhmm(d)}`;};
+const tvLimTxt=r=>r.lo!=null&&r.hi!=null?`${nf(r.lo,r.dp)} ~ ${nf(r.hi,r.dp)} ${r.unit}`:r.lo!=null?`${nf(r.lo,r.dp)} ${r.unit} 이상`:r.hi!=null?`${nf(r.hi,r.dp)} ${r.unit} 이하`:'';
+function tvChart(r){
+  let P=r.pts;if(!P.length)return `<div class="note" style="text-align:center;padding:56px 8px">${r.sim?'가상값 기록이 아직 없습니다.':'이 기간에 자료가 없습니다.'}</div>`;
+  if(P.length>1500){const w=Math.ceil(P.length/1500),o=[];for(let i=0;i<P.length;i+=w){const g=P.slice(i,i+w);o.push([g[0][0],g.reduce((a,x)=>a+x[1],0)/g.length]);}P=o;}   // 화면용으로만 묶음 (통계·엑셀은 전체)
+  const bw=($('#tvBody')||{}).clientWidth||900,w=Math.round(Math.max(300,Math.min(1000,bw-16))),h=w<560?230:300,L=w<560?44:58,R=w<560?10:18,T=16,B=34,iw=w-L-R,ih=h-T-B;   // 실제 폭에 맞춰 그려 글자 크기 유지
+  let t0,t1;if(r.sim||!TV.from){t0=P[0][0];t1=P[P.length-1][0];}else{t0=dayDate(TV.from).getTime();t1=dayDate(TV.to).getTime()+864e5;if(r.daily){t0-=432e5;t1-=432e5;}}
+  if(t1<=t0)t1=t0+1;
+  const vs=P.map(x=>x[1]).concat([r.lo,r.hi,r.center].filter(v=>v!=null));let mn=Math.min(...vs),mx=Math.max(...vs);const pd=(mx-mn)*.08||Math.abs(mx)*.05||1;mn-=pd;mx+=pd;
+  const x=t=>L+iw*(t-t0)/(t1-t0),y=v=>T+ih*(1-(v-mn)/(mx-mn)),ydp=Math.max(0,Math.min(3,1-Math.floor(Math.log10((mx-mn)/4||1))));
+  let g='';for(let k=0;k<=4;k++){const yy=T+ih*k/4;g+=`<line class="grid" x1="${L}" x2="${w-R}" y1="${yy}" y2="${yy}"/><text x="${L-8}" y="${yy+4}" text-anchor="end">${nf(mx-(mx-mn)*k/4,ydp)}</text>`;}
+  const span=t1-t0,H1=36e5,D1=864e5,steps=[H1,3*H1,6*H1,12*H1,D1,2*D1,7*D1,14*D1,30*D1,61*D1,91*D1,182*D1],nt=Math.max(3,Math.floor(iw/90)),st=steps.find(s=>span/s<=nt)||365*D1;
+  const lab=t=>{const d=new Date(t);return span<=2*D1?(d.getHours()===0&&d.getMinutes()===0?md(d):hhmm(d)):span<=200*D1?md(d):`${String(d.getFullYear()).slice(2)}.${d.getMonth()+1}`;};
+  let xt='';const d0=new Date(t0);if(st>=D1){d0.setHours(0,0,0,0);if(st>=30*D1)d0.setDate(1);}else d0.setMinutes(0,0,0);
+  for(let t=d0.getTime(),i=0;t<=t1&&i<40;i++){if(t>=t0)xt+=`<line class="grid" x1="${x(t)}" x2="${x(t)}" y1="${T}" y2="${T+ih}" opacity=".5"/><text x="${x(t)}" y="${h-12}" text-anchor="middle">${lab(t)}</text>`;
+    const d=new Date(t);if(st>=30*D1)d.setMonth(d.getMonth()+Math.round(st/(30*D1)));else if(st>=D1)d.setDate(d.getDate()+st/D1);else d.setTime(t+st);t=d.getTime();}
+  let lim='';if(r.lo!=null&&r.hi!=null)lim+=`<rect class="band" x="${L}" y="${y(r.hi)}" width="${iw}" height="${Math.max(0,y(r.lo)-y(r.hi))}"/>`;
+  [[r.lo,'하한'],[r.hi,'상한']].forEach(([v,n])=>{if(v!=null)lim+=`<line class="lim" x1="${L}" x2="${w-R}" y1="${y(v)}" y2="${y(v)}"/><text class="limt" x="${w-R-4}" y="${y(v)-4}" text-anchor="end">${n} ${nf(v,r.dp)}</text>`;});
+  if(r.center!=null)lim+=`<line class="ctr" x1="${L}" x2="${w-R}" y1="${y(r.center)}" y2="${y(r.center)}"/><text class="limt" x="${w-R-4}" y="${y(r.center)-4}" text-anchor="end">${r.centerLabel||'중심'} ${nf(r.center,r.dp)}</text>`;
+  const gaps=P.slice(1).map((p,i)=>p[0]-P[i][0]).sort((a,b)=>a-b),med=gaps.length?gaps[gaps.length>>1]:0,brk=Math.max(med*4,r.daily?3.5*D1:0);
+  const d=P.map((p,i)=>`${i&&p[0]-P[i-1][0]<=brk?'L':'M'}${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`).join('');
+  const out=v=>(r.lo!=null&&v<r.lo)||(r.hi!=null&&v>r.hi);
+  const dots=P.length<=240?P.map(p=>`<circle class="${out(p[1])?'o':''}" cx="${x(p[0]).toFixed(1)}" cy="${y(p[1]).toFixed(1)}" r="${out(p[1])?3.6:2.6}"/>`).join(''):P.filter(p=>out(p[1])).map(p=>`<circle class="o" cx="${x(p[0]).toFixed(1)}" cy="${y(p[1]).toFixed(1)}" r="3"/>`).join('');
+  TV.view={P,x,y,w};
+  return `<div class="tvwrap"><svg class="tvc" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(r.label||'')} 기간 그래프">${g}${xt}${lim}<path class="ln" d="${d}"/>${dots}
+    <line class="cx" x1="0" x2="0" y1="${T}" y2="${T+ih}" visibility="hidden"/><circle class="cp" r="5" visibility="hidden"/><text x="${L}" y="${T-4}">${esc(r.unit)}</text><rect class="ov" x="${L}" y="${T}" width="${iw}" height="${ih}"/></svg><div class="tvtip" hidden></div></div>`;
+}
+function tvBindChart(){
+  const sv=$('#tvBody svg.tvc'),tip=$('#tvBody .tvtip'),V=TV.view,r=TV.res;if(!sv||!V||!r)return;
+  const cx=sv.querySelector('.cx'),cp=sv.querySelector('.cp');
+  const mv=ev=>{const p=ev.touches?ev.touches[0]:ev,b=sv.getBoundingClientRect(),vx=(p.clientX-b.left)/b.width*V.w;let lo=0,hi=V.P.length-1;
+    while(hi-lo>1){const m=(lo+hi)>>1;if(V.x(V.P[m][0])<vx)lo=m;else hi=m;}const i=Math.abs(V.x(V.P[lo][0])-vx)<Math.abs(V.x(V.P[hi][0])-vx)?lo:hi,q=V.P[i],px=V.x(q[0]),py=V.y(q[1]);
+    cx.setAttribute('x1',px);cx.setAttribute('x2',px);cx.setAttribute('visibility','visible');cp.setAttribute('cx',px);cp.setAttribute('cy',py);cp.setAttribute('visibility','visible');
+    const lot=r.lots&&r.pts.find(z=>z[0]===q[0]&&z[1]===q[1]);
+    tip.innerHTML=`<small>${tvT(r,q[0])}${lot&&lot[2]?' · '+esc(lot[2]):''}</small><b>${nf(q[1],r.dp)} ${esc(r.unit)}</b>`;tip.hidden=false;
+    const rx=px/V.w*b.width;tip.style.left=Math.min(Math.max(rx,70),b.width-70)+'px';tip.style.top=Math.max(4,py/(+sv.viewBox.baseVal.height)*b.height-58)+'px';};
+  const lv=()=>{cx.setAttribute('visibility','hidden');cp.setAttribute('visibility','hidden');tip.hidden=true;};
+  sv.addEventListener('mousemove',mv);sv.addEventListener('touchmove',mv,{passive:true});sv.addEventListener('touchstart',mv,{passive:true});sv.addEventListener('mouseleave',lv);
+}
+function tvRender(){
+  const s=TV.spec,el=$('#tvBody');if(!s||!el)return;
+  const it=s.items.find(x=>x.id===TV.item)||s.items[0],fs=s.fields(TV.item),fl=fs.find(x=>x.id===TV.field)||fs[0]||{label:'—'},r=TV.res,st=r?tvStats(r):{n:0};
+  $('#tvEb').textContent=s.eb;$('#tvTitle').textContent=`${it.label} · ${fl.label.replace(/ \([^)]*\)$/,'')}`;
+  const per=`${+TV.from.slice(5,7)}/${+TV.from.slice(8)}~${+TV.to.slice(5,7)}/${+TV.to.slice(8)}${TV.from.slice(0,4)!==TV.to.slice(0,4)?` (${TV.from.slice(2,4)}~${TV.to.slice(2,4)}년)`:''}`;
+  const head=!r?(TV.busy?'자료를 불러오는 중입니다':TV.err?'자료를 받지 못했습니다':''):r.sim?(r.pts.length?`가상값 · 최근 <em>${nf(r.pts[r.pts.length-1][1],r.dp)} ${esc(r.unit)}</em>`:'가상값 · 아직 기록이 없습니다'):
+    st.n?`${per} 평균 <em>${nf(st.avg,r.dp)} ${esc(r.unit)}</em>${st.lim?`, 관리 범위 이탈 <em class="${st.out?'bad':''}">${st.out}건</em> (${nf(st.out/st.n*100,0)}%)`:''}`:`${per} 자료가 없습니다`;
+  const sel=(a,b)=>a===b?'on':'';
+  el.innerHTML=`
+   ${s.items.length>1?`<div class="wxloc" role="tablist" aria-label="대상">${s.items.map(x=>`<button type="button" role="tab" aria-selected="${x.id===TV.item}" class="${sel(x.id,TV.item)}" data-tvi="${x.id}">${esc(x.label)}</button>`).join('')}</div>`:''}
+   <div class="tvctl">
+    <select id="tvField" aria-label="항목">${fs.map(x=>`<option value="${x.id}"${x.id===TV.field?' selected':''}>${esc(x.label)}${x.k==='sim'?' · 가상':x.k==='mms'?' · MMS':''}</option>`).join('')}</select>
+    <span class="seg" role="tablist" aria-label="기간">${TV_PRE.map(([k,t])=>`<button type="button" role="tab" class="${sel(k,TV.pre)}" data-tvp="${k}"${r&&r.sim?' disabled':''}>${t}</button>`).join('')}</span>
+    <span class="tvd"${r&&r.sim?' hidden':''}><input type="date" id="tvFrom" value="${TV.from}" max="${todayStr()}" aria-label="시작일"> ~ <input type="date" id="tvTo" value="${TV.to}" max="${todayStr()}" aria-label="끝일"><button type="button" class="btn ghost" id="tvGo">조회</button></span>
+    <button type="button" class="btn" id="tvXls"${r&&r.pts.length?'':' disabled'}>${ic('download')}엑셀 내려받기</button>
+   </div>
+   <div class="tvhead"><h3>${head}</h3><small>${r?`${esc(r.gran)} · ${esc(r.src)}${r.sim?'':` · ${TV.from} ~ ${TV.to}`}`:esc(TV.err||'')}</small></div>
+   ${TV.busy&&!r?'<div class="note" style="text-align:center;padding:56px 8px">불러오는 중…</div>':r?tvChart(r):''}
+   ${r&&st.n?`<div class="tvst">
+     <div><span>자료 수</span><b>${nf(st.n,0)}</b></div><div><span>평균</span><b>${nf(st.avg,r.dp)}</b></div>
+     <div><span>최소</span><b>${nf(st.min[1],r.dp)}</b><small>${tvT(r,st.min[0])}</small></div><div><span>최대</span><b>${nf(st.max[1],r.dp)}</b><small>${tvT(r,st.max[0])}</small></div>
+     <div><span>표준편차</span><b>${nf(st.sd,Math.min(3,(r.dp??1)+1))}</b></div><div><span>관리 범위</span><b>${st.lim?`${st.out}건 이탈`:'—'}</b><small>${st.lim?esc(r.limName||tvLimTxt(r)):'설정 없음'}</small></div></div>`:''}
+   ${r&&(r.note||r.err)?`<p class="foot">${esc([r.err?'서버 이력 오류: '+r.err:'',r.note].filter(Boolean).join(' '))}</p>`:''}`;
+  $$('#tvBody [data-tvi]').forEach(b=>b.onclick=()=>{TV.item=b.dataset.tvi;const f=s.fields(TV.item);if(!f.some(x=>x.id===TV.field))TV.field=(f[0]||{}).id;tvLoad();});
+  $('#tvField').onchange=e=>{TV.field=e.target.value;tvLoad();};
+  $$('#tvBody [data-tvp]').forEach(b=>b.onclick=()=>{TV.pre=b.dataset.tvp;try{localStorage.setItem('b365-tv-pre',TV.pre);}catch(x){}tvLoad();});
+  $('#tvGo').onclick=()=>{const f=$('#tvFrom').value,t=$('#tvTo').value;if(!f||!t||f>t){toast('시작일과 끝일을 확인해 주세요','warn');return;}
+    if((dayDate(t)-dayDate(f))/864e5>365){toast('한 번에 최대 366일까지 볼 수 있습니다','warn');return;}TV.pre='custom';TV.from=f;TV.to=t;tvLoad();};
+  $('#tvXls').onclick=tvExport;
+  tvBindChart();
+}
+function tvExport(){
+  const r=TV.res,s=TV.spec;if(!r||!r.pts.length){toast('내려받을 자료가 없습니다','warn');return;}
+  const it=s.items.find(x=>x.id===TV.item)||{label:TV.item},fl=s.fields(TV.item).find(x=>x.id===TV.field)||{label:TV.field},st=tvStats(r);
+  const H=a=>a.map(v=>({v,s:XL.H})),sty=(r.dp??1)<=0?XL.N0:(r.dp===1?XL.N1:XL.N2),num=v=>v==null?null:{v:Math.round(v*1e4)/1e4,s:sty};
+  const jd=v=>(r.lo!=null&&v<r.lo)?'하한 미달':(r.hi!=null&&v>r.hi)?'상한 초과':st.lim?'정상':'';
+  const now=new Date(),rows=[[{v:`Blue365 기간 그래프 · ${it.label} · ${fl.label}`,s:XL.T}],[],H(['항목','내용']),
+    ['대상',it.label],['항목',fl.label],['기간',r.sim?'화면을 연 뒤 (가상값)':`${TV.from} ~ ${TV.to}`],['자료 구분',r.gran],['출처',r.src],['단위',r.unit||'-'],
+    ['관리 범위',st.lim?(r.limName?`${r.limName} ${tvLimTxt(r)}`:tvLimTxt(r)):'설정 없음'],['자료 수',num(st.n)],['평균',num(st.avg)],['최소',`${nf(st.min[1],r.dp)} (${tvT(r,st.min[0])})`],
+    ['최대',`${nf(st.max[1],r.dp)} (${tvT(r,st.max[0])})`],['표준편차',num(st.sd)],['관리 범위 이탈',st.lim?`${st.out}건 (${nf(st.out/st.n*100,1)}%)`:'-'],
+    ['참고',{v:[r.note,r.sim?'가상값은 실측이 아닙니다.':''].filter(Boolean).join(' ')||'-',s:XL.W}],['내려받은 시각',`${ymd(now)} ${hhmm(now)}`]];
+  const dh=[r.daily?'날짜':'시각',`값${r.unit?` (${r.unit})`:''}`,'판정',...(r.lots?['로트']:[])];
+  const S=[{name:'조건·출처',cols:[16,80],rows},
+    {name:'데이터',cols:[r.daily?13:18,14,11,...(r.lots?[16]:[])],freeze:3,rows:[[{v:`${it.label} · ${fl.label}`,s:XL.T}],[],H(dh),...r.pts.map(p=>[tvT(r,p[0]),num(p[1]),jd(p[1]),...(r.lots?[p[2]||'']:[])])]}];
+  const clean=x=>String(x).replace(/\s*\([^)]*\)$/,'').replace(/[\\/:*?"<>|\s·]+/g,'_').replace(/_+/g,'_').replace(/^_|_$/g,'');
+  const name=`Blue365_기간그래프_${clean(it.label)}_${clean(fl.label)}_${r.sim?ymd(now):TV.from+'_'+TV.to}.xlsx`;
+  saveBlob(xlsxBook(S),name);toast(`${name} 를 내려받았습니다`,'ok');
+}
+/* 그래프 누르면 기간 그래프 (안쪽 단추·링크는 제외) */
+/* 상세 패널은 2초마다 다시 그려져 누르는 사이 요소가 바뀔 수 있음 → 누른 곳과 뗀 곳의 그래프 이름이 같으면 열기 */
+let TVDN=null;const tvAt=ev=>{const t=ev.target.closest&&ev.target.closest('[data-tv]');return t&&!ev.target.closest('button,a,select,input,label,[data-fc],[data-ship]')?t.dataset.tv:null;};
+document.addEventListener('pointerdown',ev=>{TVDN=ev.button===0?{c:tvAt(ev),x:ev.clientX,y:ev.clientY}:null;});
+document.addEventListener('pointerup',ev=>{const d=TVDN;TVDN=null;if(!d||!d.c||Math.hypot(ev.clientX-d.x,ev.clientY-d.y)>10)return;if(tvAt(ev)===d.c)openTV(d.c);});
+document.addEventListener('pointercancel',()=>{TVDN=null;});
+document.addEventListener('keydown',ev=>{if(ev.key==='Escape'&&!$('#tvModal').hidden){closeTV();return;}
+  if((ev.key==='Enter'||ev.key===' ')&&ev.target.matches&&ev.target.matches('[data-tv]')){ev.preventDefault();openTV(ev.target.dataset.tv);}});
 function kvRows(e){
   let g=null;
   return Object.entries(e.params).filter(([k,p])=>!p.chem&&k!==e.bar).map(([k,p])=>{const s=pStatus(p);let h='';if(p.grp&&p.grp!==g){g=p.grp;h=`<div class="kvg">${g}</div>`;}
@@ -2160,7 +2391,7 @@ function renderDetail(){
      <div class="dp-act"><button type="button" data-act="fly" aria-label="이 설비로 이동" data-tip="이 설비로 이동">${ic('target')}</button><button type="button" data-act="close" aria-label="닫기">${ic('x')}</button></div></div>
     <div class="dp-st"><span class="badge s-${s}">${s==='ok'?'정상 운전':ST[s]}</span><span>${head}</span></div>
     <div class="barrow"><div class="bl"><span>${e.barLabel}</span><b class="num">${fv(bp,0)}%</b></div><div class="bar"><i class="s-${pStatus(bp)==='ok'?'act':pStatus(bp)}" style="width:${bw(bp)}%"></i></div></div>
-    ${off(pp)||isStopped(e)?`<div class="spark"><div class="sh"><span>${pp.label}</span><b>${isStopped(e)?'가동 중단':'최근 시료 없음'}</b></div></div>`:`<div class="spark"><div class="sh"><span>${pp.label} · ${pp.has?(pp.sok?`출하속보 일별 ${new Set(pp.times.map(t=>+t)).size}일 · 24시 기준`:pp.yd?`재고현황 품위 · ${stamp(pp.time)}`:`${pp.mms?'MMS 실측':'QMS'} 최근 ${pp.hist.length}개 · ${stamp(pp.time)}`):'최근 2분 (가상)'}</span><b class="num">${nf(pp.v,pp.dp)} ${pp.unit}</b></div>${sparkSVG(pp)}</div>`}
+    ${off(pp)||isStopped(e)?`<div class="spark tvhit" data-tv="p:${e.id}:${e.primary}" role="button" tabindex="0" aria-label="${pp.label} 기간 그래프 열기"><div class="sh"><span>${pp.label}</span><b>${isStopped(e)?'가동 중단':'최근 시료 없음'}</b></div></div>`:`<div class="spark tvhit" data-tv="p:${e.id}:${e.primary}" role="button" tabindex="0" aria-label="${pp.label} 기간 그래프 열기"><div class="sh"><span>${pp.label} · ${pp.has?(pp.sok?`출하속보 일별 ${new Set(pp.times.map(t=>+t)).size}일 · 24시 기준`:pp.yd?`재고현황 품위 · ${stamp(pp.time)}`:`${pp.mms?'MMS 실측':'QMS'} 최근 ${pp.hist.length}개 · ${stamp(pp.time)}`):'최근 2분 (가상)'}</span><b class="num">${nf(pp.v,pp.dp)} ${pp.unit}</b></div>${sparkSVG(pp)}</div>`}
     <dl class="kv">${kvRows(e)}</dl>
     ${routeBlock(e)}${supplyBlock(e)}${yardBlock(e)}${portBlock(e)}
     ${e.kiln?chemBlock(e.id):''}
@@ -2904,11 +3135,11 @@ function renderReport(force){
   <div class="grid">
    <article class="card full"><div class="pv" style="justify-content:flex-start">${kilnTable()}</div>
     <div class="meta"><span class="n">01</span><div><b>호기별 현황</b><small>상태·생산·소성대 온도는 설비값(가상), f-CaO·LSF·C₃S는 QMS 최근 시료입니다. 줄을 누르면 공정 지도에서 그 호기를 보여 줍니다.</small></div></div></article>
-   <article class="card w2"><div class="pv">${prod?barChart(prod.vals,prod.labels,{target:prod.target,unit:prod.unit,low:prod.target?prod.target*.9:null,aria:'클링커 생산 추이'}):empty('아직 오지 않은 기간입니다.')}</div>
+   <article class="card w2"><div class="pv tvhit" data-tv="prod" tabindex="0" role="button" aria-label="클링커 생산 기간 그래프 열기">${prod?barChart(prod.vals,prod.labels,{target:prod.target,unit:prod.unit,low:prod.target?prod.target*.9:null,aria:'클링커 생산 추이'}):empty('아직 오지 않은 기간입니다.')}</div>
     <div class="meta"><span class="n">02</span><div><b>클링커 생산 실적 · ${prod?prod.kind:''} (${prod?prod.src:'가상'})</b><small>${winLabel()} · ${prod&&prod.src==='DCS'?'DCS 원료 투입량 일평균으로 계산합니다.':'QMS 파일에 생산량이 없어 가상값으로 표시합니다(같은 날짜는 항상 같은 값).'} ${prod&&prod.target?`점선은 가동 호기 설계 ${nf(prod.target)} t/d, 주황 막대는 그 90% 미만입니다.`:'하루를 고르면 호기별로 보여 줍니다.'}</small></div></div></article>
    <article class="card"><div class="pv" style="justify-content:flex-start">${moduleTable()}</div>
     <div class="meta"><span class="n">03</span><div><b>클링커 모듈 (QMS · 기간 평균)</b><small>호기별 클링커 XRF의 ${winLabel()} 평균(일평균의 평균). 요입 LSF는 원료 시트의 킬른 요입 시료입니다.</small></div></div></article>
-   <article class="card w2"><div class="pv"><div class="seg" role="tablist" aria-label="호기">${[['all','가동 평균'],...KILN_DEF.map(d=>['K'+d.n,d.n+'호'+(isStopped(E['K'+d.n])?' (정지)':'')])].map(([k,t])=>`<button type="button" role="tab" data-fc="${k}" class="${fcSel===k?'on':''}">${t}</button>`).join('')}</div>${fc?ctrlChart(fc.vals,fc.labels,{lo:FCAO_LIM[0],hi:FCAO_LIM[1],center:FCAO_TARGET,min:0,max:Math.max(2.4,Math.ceil(Math.max(...fc.vals)*2)/2),aria:'f-CaO 관리도'}):empty(fcSel!=='all'&&isStopped(E[fcSel])?`${E[fcSel].kiln}호는 가동 중단 중이라 시료가 없습니다.`:'이 기간에 QMS 클링커 f-CaO 시료가 없습니다.')}</div>
+   <article class="card w2"><div class="pv tvhit" data-tv="k:${fcSel}:fcao"><div class="seg" role="tablist" aria-label="호기">${[['all','가동 평균'],...KILN_DEF.map(d=>['K'+d.n,d.n+'호'+(isStopped(E['K'+d.n])?' (정지)':'')])].map(([k,t])=>`<button type="button" role="tab" data-fc="${k}" class="${fcSel===k?'on':''}">${t}</button>`).join('')}</div>${fc?ctrlChart(fc.vals,fc.labels,{lo:FCAO_LIM[0],hi:FCAO_LIM[1],center:FCAO_TARGET,min:0,max:Math.max(2.4,Math.ceil(Math.max(...fc.vals)*2)/2),aria:'f-CaO 관리도'}):empty(fcSel!=='all'&&isStopped(E[fcSel])?`${E[fcSel].kiln}호는 가동 중단 중이라 시료가 없습니다.`:'이 기간에 QMS 클링커 f-CaO 시료가 없습니다.')}</div>
     <div class="meta"><span class="n">04</span><div><b>f-CaO 관리도 · ${fcSel==='all'?'가동 호기 평균':E[fcSel].kiln+'호'} (QMS)</b><small>${winLabel()} · ${winDays()<=7&&fcSel!=='all'?'시료값':'일평균'} 기준(점이 많으면 묶어서 평균). 사내 관리기준 ${fcaoTxt()}이며, 빨간 점은 범위를 벗어난 값입니다.</small></div></div></article>
    <article class="card"><div class="pv">
      <div class="hb"><div class="hl"><span>금일 출하 (가상)</span><b class="num">${fv(dsp.ship,0)} / ${fv(dsp.plan,0)} t</b></div><div class="bar"><i class="s-act" style="width:${dsp.plan.v>0?clamp(dsp.ship.v/dsp.plan.v*100,0,100):0}%"></i></div></div>
@@ -2916,7 +3147,7 @@ function renderReport(force){
     </div><div class="meta"><span class="n">05</span><div><b>시멘트 사일로</b><small>레벨은 가상, 품종과 C/M·일자는 QMS 시멘트밀 시트의 최근 투입 기록입니다.${low.length?` ${low.map(e=>e.n+'호').join(', ')} 레벨이 관리 한계에 가깝습니다.`:''}</small></div></div></article>
    <article class="card full"><div class="pv" style="justify-content:flex-start">${millTable()}</div>
     <div class="meta"><span class="n">06</span><div><b>시멘트 밀 투입·출하 경로</b><small>‘현재 생산’은 QMS 시멘트밀 시트의 C/M별 마지막 시료(품명·투입사일로)입니다. 경로표(현장 정보)와 다르면 ‘경로표와 다름’으로 표시합니다. 4호 사일로 F/A는 혼합재로 투입합니다.</small></div></div></article>
-   <article class="card w2"><div class="pv"><div class="seg" role="tablist" aria-label="품종">${prods.map(p=>`<button type="button" role="tab" data-ship="${p}" class="${shipSel===p?'on':''}">${p}</button>`).join('')}</div>${lotChart(lots,((CFG.ks[shipSel]||{}).s28||{}).v??null).replace(/KS 1종 /g,`KS ${shipSel} `)}
+   <article class="card w2"><div class="pv"><div class="seg" role="tablist" aria-label="품종">${prods.map(p=>`<button type="button" role="tab" data-ship="${p}" class="${shipSel===p?'on':''}">${p}</button>`).join('')}</div><div class="tvhit" data-tv="ship:${shipSel}:s28" tabindex="0" role="button" aria-label="출하 시멘트 강도 기간 그래프 열기" style="width:100%">${lotChart(lots,((CFG.ks[shipSel]||{}).s28||{}).v??null).replace(/KS 1종 /g,`KS ${shipSel} `)}</div>
      <div class="tbl"><table class="ks"><thead><tr><th>품종</th><th>최근 로트</th><th class="r">Blaine</th><th class="r">SO₃</th><th class="r">3일</th><th class="r">7일</th><th class="r">28일 (최근)</th><th>선박</th></tr></thead><tbody>${lastBy.map(([p,L,L28])=>L?`<tr><td><b>${p}</b></td><td>${L.lot}<br><small style="color:var(--fg3)">${L.day}</small></td><td class="r num">${L.blaine==null?'—':nf(L.blaine)}</td><td class="r num">${L.SO3==null?'—':nf(L.SO3,2)}</td><td class="r num">${L.s3==null?'시험 중':nf(L.s3,1)}</td><td class="r num">${L.s7==null?'시험 중':nf(L.s7,1)}</td><td class="r num">${L28?`${nf(L28.s28,1)} <small style="color:var(--fg3)">${L28.day.slice(5)}</small>`:'—'}</td><td style="white-space:normal">${esc(L.ships||'—')}</td></tr>`:`<tr><td><b>${p}</b></td><td colspan="7">로트 없음</td></tr>`).join('')}</tbody></table></div></div>
     <div class="meta"><span class="n">07</span><div><b>출하 시멘트 강도 (QMS)</b><small>출하시멘트 시트의 로트별 28일 압축강도 추이(선택한 기간의 로트, 채취일 기준)입니다. 28일 강도는 채취 28일 뒤에 나오므로 최근 로트는 비어 있을 수 있습니다. 최근 로트는 재령이 지나지 않아 강도가 ‘시험 중’일 수 있습니다. 점선은 관리기준 설정의 KS 28일 기준입니다.</small></div></div></article>
    <article class="card"><div class="pv" style="justify-content:flex-start"><div class="issues">${open.length?open.map(a=>`<div class="iss"><span class="badge s-${a.sev}">${ST[a.sev]}</span><div><b>${E[a.eq].name} · ${a.label}</b><small>${stamp(a.t)} · ${a.val} · ${a.lim}${alarmActive(a)?'':' · 해제됨'}</small></div></div>`).join(''):'<div class="iss"><span class="badge s-ok">정상</span><div><b>확인할 알람이 없습니다</b></div></div>'}</div></div>
@@ -3469,6 +3700,7 @@ function setupData(){
   $('#dmClose').onclick=closeModal;
   $('#dmBody').addEventListener('click',e=>{if(e.target.closest('#motionTgl')){try{localStorage.setItem('b365-motion',REDUCED?'on':'off');}catch(x){}location.reload();}});
   $('#dataModal').addEventListener('click',e=>{if(e.target.id==='dataModal')closeModal();});
+  $('#tvModal').addEventListener('click',e=>{if(e.target.id==='tvModal')closeTV();});$('#tvClose').onclick=closeTV;
   addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#dataModal').hidden)closeModal();});
   addEventListener('dragover',e=>{if(e.dataTransfer&&[...e.dataTransfer.types].includes('Files'))e.preventDefault();});
   addEventListener('drop',e=>{if(e.dataTransfer&&e.dataTransfer.files.length){e.preventDefault();handleFiles(e.dataTransfer.files);}});
@@ -3490,7 +3722,7 @@ function wallCycleStart(){
   void pg.offsetWidth;pg.style.setProperty('--cyc',WALL.cyc+'s');pg.classList.add('run');
   WALL.timer=setTimeout(()=>{
     // 누가 화면을 만지는 중(1분)이거나 데이터 창이 열려 있으면 넘기지 않고 다시 셈
-    if(Date.now()>=WALL.pauseUntil&&$('#dataModal').hidden&&$('#cfgModal').hidden&&view==='map'){const ids=TABS.map(t=>t.id);select(null);setTab(ids[(ids.indexOf(curTab)+1)%ids.length],{temp:true});}
+    if(Date.now()>=WALL.pauseUntil&&$('#dataModal').hidden&&$('#cfgModal').hidden&&$('#tvModal').hidden&&view==='map'){const ids=TABS.map(t=>t.id);select(null);setTab(ids[(ids.indexOf(curTab)+1)%ids.length],{temp:true});}
     wallCycleStart();},WALL.cyc*1000);
 }
 function wallIdle(){const app=$('#app');app.classList.remove('idle');clearTimeout(WALL.idleT);if(WALL.on)WALL.idleT=setTimeout(()=>app.classList.add('idle'),5000);}
@@ -3535,7 +3767,7 @@ function checkPageVersion(s){
   let tried=null;try{tried=sessionStorage.getItem('b365-reload');}catch(e){}
   const note=m=>{if(SERVER.verNoted!==m){SERVER.verNoted=m;toast(m,'act');}};
   if(tried===s.page)return note('새 화면 버전이 있습니다. 새로고침(F5)해 주세요');          // 한 번 다시 열었는데도 같으면 반복하지 않음
-  const ae=document.activeElement,busy=!$('#dataModal').hidden||!$('#cfgModal').hidden||(ae&&ae.matches&&ae.matches('input,select,textarea'));
+  const ae=document.activeElement,busy=!$('#dataModal').hidden||!$('#cfgModal').hidden||!$('#tvModal').hidden||(ae&&ae.matches&&ae.matches('input,select,textarea'));
   if(busy)return note('새 화면 버전이 있습니다. 입력을 마치면 자동으로 바뀝니다');
   try{sessionStorage.setItem('b365-reload',s.page);}catch(e){}
   toast(`새 화면 버전(${s.page})으로 바꿉니다`,'act');setTimeout(()=>location.reload(),3000);
