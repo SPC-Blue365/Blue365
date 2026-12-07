@@ -96,6 +96,8 @@ a{color:inherit;text-decoration:none}
 .plant small{font-size:11.5px;color:var(--fg3)}
 .live{display:inline-flex;align-items:center;gap:7px;background:var(--ok-soft);color:var(--ok);font-weight:600;font-size:13px;border-radius:999px;padding:6px 12px;white-space:nowrap}
 .live.data{background:var(--accent-soft);color:var(--accent)}
+.mmschip{border:0;font:inherit;font-weight:600;font-size:13px;cursor:pointer}.mmschip i{animation:none}   /* MMS 접속 상태 (현장 요청 2026-12-07) */
+.mmschip.warn{background:var(--warn-soft);color:var(--warn)}.mmschip.warn i{background:var(--warn)}.mmschip.bad{background:var(--bad-soft);color:var(--bad)}.mmschip.bad i{background:var(--bad)}
 .live.data i{background:var(--accent);animation:none}
 .live i{width:7px;height:7px;border-radius:50%;background:var(--ok);animation:pulse 2s var(--ease) infinite}
 @keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--ok) 50%,transparent)}100%{box-shadow:0 0 0 8px transparent}}
@@ -506,7 +508,7 @@ table.ks td.r,table.ks th.r{text-align:right}
 .wxloc .sep{width:1px;background:var(--line);margin:4px 4px}
 .wxall tr{cursor:pointer}.wxall tr.on td{background:var(--accent-soft)}
 .wxall .ic{width:16px;height:16px;vertical-align:-3px;margin-right:4px;color:var(--accent)}
-@media (max-width:720px){#liveChip{display:none}}   /* 휴대폰: 로그인하면 계정 버튼이 늘어 헤더가 390px를 넘던 문제 (2026-12-02) */
+@media (max-width:720px){#liveChip,#mmsChip{display:none}}   /* 휴대폰: 로그인하면 계정 버튼이 늘어 헤더가 390px를 넘던 문제 (2026-12-02) */
 @media (max-width:430px){.mbrand>b{display:none}}   /* 좁은 휴대폰: 로고만 (검색 칸이 데이터 버튼을 덮지 않게) */
 .ctrls .ferr{width:auto;height:auto;padding:4px 6px;border:0;border-radius:8px;background:var(--bad);color:#fff;font:inherit;font-size:10.5px;font-weight:700;cursor:pointer;margin-top:4px}
 .ptabs .tback{display:inline-flex;align-items:center;gap:4px;align-self:center;margin-left:6px;padding:5px 10px;border:0;border-radius:999px;background:var(--accent-soft);color:var(--accent);font:inherit;font-size:12px;font-weight:700;white-space:nowrap;cursor:pointer}
@@ -639,6 +641,7 @@ table.ks td.r,table.ks th.r{text-align:right}
       <div class="spacer"></div>
       <div class="plant"><span class="code">5기</span><div><b>시멘트 공장 · 킬른 3~7호</b><small id="modeTxt">설계 24,500 t/d · 가상 데이터</small></div></div>
       <span class="live" id="liveChip" title="화면 갱신 상태"><i></i><span id="liveTxt">Live</span> <b class="num" id="clock">--:--</b></span>
+      <button type="button" class="live mmschip" id="mmsChip" hidden><i></i>MMS <b class="num" id="mmsT">--:--</b></button>
       <button class="dbtn" type="button" id="dataBtn" aria-label="데이터 불러오기"><span data-ic="upload"></span><span>데이터</span></button>
       <button class="icon-btn" type="button" id="cfgBtn" aria-label="관리기준 설정" data-tip="관리기준 설정"><span data-ic="gear"></span></button>
       <button class="icon-btn" type="button" id="wallBtn" aria-label="상황판 보기 (전체 화면 · 탭 자동 전환)" data-tip="상황판 보기"><span data-ic="screen"></span></button>
@@ -3380,7 +3383,7 @@ function backToDefault(){const d=defaultQms();try{localStorage.removeItem('b365-
 async function serverInit(){
   if(location.protocol==='file:')return false;
   try{const r=await fetch('api/status',{cache:'no-store',credentials:'same-origin'});if(r.status===401){toLogin();return true;}if(!r.ok)return false;const s=await r.json();if(!s||s.app!=='blue365')return false;SERVER=s;SERVER.loaded=null;SERVER.sokboApi='sokbo' in s;}catch(e){return false;}
-  await loadMe();await pullCfg();await pullServer(true);await pullSokbo(true);await pullYard();if(SERVER.mms&&SERVER.mms.t)await pullMms();setInterval(pollServer,20000);renderAll();return true;
+  await loadMe();await pullCfg();await pullServer(true);await pullSokbo(true);await pullYard();if(SERVER.mms&&SERVER.mms.t)await pullMms();updMmsChip();setInterval(pollServer,20000);renderAll();return true;
 }
 const ROLE_KO={admin:'관리자',editor:'편집',viewer:'뷰어'};
 function toLogin(){location.replace('login');}
@@ -3413,7 +3416,7 @@ async function pollServer(){
     if(s.version&&s.version!==SERVER.loaded){SERVER.version=s.version;await pullServer(false);}
     SERVER.sokboWatch=s.sokboWatch;if(s.sokbo&&s.sokbo!==SERVER.sokbo)await pullSokbo(false);
     SERVER.yardWatch=s.yardWatch;if(s.yard&&s.yard!==SERVER.yard)await pullYard();
-    SERVER.mms=s.mms;if(s.mms&&s.mms.t&&s.mms.t!==SERVER.mmsT)await pullMms();}
+    SERVER.mms=s.mms;updMmsChip();if(s.mms&&s.mms.t&&s.mms.t!==SERVER.mmsT)await pullMms();}
   catch(e){SERVER.why=`${step} 실패 · ${String(e&&e.message||e).slice(0,80)} · ${hhmm(new Date())}`;console.warn('pollServer',SERVER.why,e);
     if(step==='화면 반영')return;   // 서버는 응답함 — 화면 쪽 오류는 연결 끊김으로 보지 않음
     if(SERVER.ok!==false)toast('팀 공유 서버에 연결할 수 없습니다. 다시 연결되면 자동으로 이어집니다','warn');SERVER.ok=false;}
@@ -3548,6 +3551,11 @@ function restoreLocal(){try{const t=localStorage.getItem('b365-qms');if(!t)retur
 
 /* ---------- 데이터 창 ---------- */
 let lastFocus=null;
+/* 상단 MMS 칩: 정상(초록)·지연/첫 연결 대기(주황)·오류(빨강) + 마지막 확인 시각. 누르면 데이터 창 */
+function updMmsChip(){const c=$('#mmsChip');if(!c)return;const mm=SERVER&&SERVER.mms;if(!mm||!mm.on){c.hidden=true;return;}c.hidden=false;
+  const t=mm.last?new Date(mm.last):null,age=t?(Date.now()-t)/1000:Infinity,late=mm.ok&&age>Math.max(90,(mm.every||30)*3+30);
+  const k=mm.ok===false?'bad':(!mm.ok||late)?'warn':'';c.className='live mmschip'+(k?' '+k:'');$('#mmsT').textContent=t?hhmm(t):'--:--';
+  c.title=mm.ok===false?`MMS 오류: ${mm.err||''}`:!mm.ok?'MMS 첫 연결 대기':late?`MMS 값이 ${Math.round(age/60)}분째 안 들어옵니다`:`MMS 접속 정상 · ${mm.every}초마다 · 매칭 ${mm.items}개 (태그 ${mm.got}/${mm.tags})`;c.setAttribute('aria-label',c.title);}
 function openModal(){const m=$('#dataModal');if(m.hidden){lastFocus=document.activeElement;m.hidden=false;}renderDataModal();setTimeout(()=>{const f=$('#dmApply')||$('#drop');f&&f.focus();},30);}
 function closeModal(){$('#dataModal').hidden=true;PENDING=null;lastFocus&&lastFocus.focus&&lastFocus.focus();}
 async function handleFiles(list){
@@ -3700,6 +3708,7 @@ function setupData(){
   $('#dmClose').onclick=closeModal;
   $('#dmBody').addEventListener('click',e=>{if(e.target.closest('#motionTgl')){try{localStorage.setItem('b365-motion',REDUCED?'on':'off');}catch(x){}location.reload();}});
   $('#dataModal').addEventListener('click',e=>{if(e.target.id==='dataModal')closeModal();});
+  $('#mmsChip').onclick=openModal;
   $('#tvModal').addEventListener('click',e=>{if(e.target.id==='tvModal')closeTV();});$('#tvClose').onclick=closeTV;
   addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#dataModal').hidden)closeModal();});
   addEventListener('dragover',e=>{if(e.dataTransfer&&[...e.dataTransfer.types].includes('Files'))e.preventDefault();});
