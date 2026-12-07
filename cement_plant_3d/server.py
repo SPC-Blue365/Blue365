@@ -2581,9 +2581,10 @@ class Handler(BaseHTTPRequestHandler):
                         return self._send(400, {"error": "붙여넣은 글자가 없습니다"})
                     if not mms_tags_in(txt) and not re.search(r"NO[67]_DCS\.", txt, re.I):
                         return self._send(400, {"error": "MMS 태그가 보이지 않습니다 — F12 › Network › getOpcTag… 요청의 Payload와 Response를 복사해 붙여넣으세요"})
-                    f = folder / (name + ".txt")
+                    ext = str(b.get("ext") or "txt").lower()
+                    f = folder / (name + "." + (ext if ext in ("txt", "har", "json") else "txt"))
                     f.write_text(txt, "utf-8")
-                    USERS.log(u["id"], "MMS 태그 글자 저장", f.name, self.ip)
+                    USERS.log(u["id"], "MMS 태그 파일 저장", f.name, self.ip)
                     return self._send(200, {"ok": True, "saved": f.name, "files": mms_tag_files(folder)})
                 if act == "run":
                     res = mms_tag_run()
