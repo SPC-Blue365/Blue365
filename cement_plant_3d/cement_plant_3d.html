@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 </head>
 <body>
-<meta name="b365-build" content="2026-12-07 16:04">
+<meta name="b365-build" content="2026-12-07 16:15">
 <title>Blue365 공정 지도</title>
 <style>
 /* 레이아웃: 왼쪽 세로 메뉴 + 상단 바 + 전체 화면 3D 공정 지도 위에 흰 카드 오버레이 (Blue365 UI) */
@@ -634,7 +634,7 @@ table.ks td.r,table.ks th.r{text-align:right}
     <div id="areaNav" style="max-height:300px"></div>
     <div class="grp" id="kilnGrp"><span>킬른 호기</span><button type="button" id="kilnToggle" aria-label="킬른 호기 접기" aria-expanded="true"><span data-ic="chevD"></span></button></div>
     <div id="kilnNav" style="max-height:300px;display:flex;flex-direction:column;gap:2px;overflow:hidden;transition:max-height .3s var(--ease)"></div>
-    <div class="side-foot"><div class="ver" id="verTxt" title="화면 파일 버전 (만든 시각)">버전 2026-12-07 16:04</div><button class="nav" type="button" id="collapseBtn" aria-label="메뉴 접기"><span data-ic="chevsL"></span><span>메뉴 접기</span></button></div>
+    <div class="side-foot"><div class="ver" id="verTxt" title="화면 파일 버전 (만든 시각)">버전 2026-12-07 16:15</div><button class="nav" type="button" id="collapseBtn" aria-label="메뉴 접기"><span data-ic="chevsL"></span><span>메뉴 접기</span></button></div>
   </aside>
 
   <div class="main">
@@ -1540,6 +1540,19 @@ function isStopped(e){if(!e)return false;const mc=e.params&&e.params.cur;if(e.cm
   if(!l||e.stop===undefined)return false;if(l.has)return l.v<=5;if(rm){const k=rmKiln(e.id);if(k&&E[k])return isStopped(E[k]);}return !!e.stop;}
   {const r=e.params.rpm;if(mmsV(r)||mmsV(mc))return !((mmsV(r)&&r.v>0.3)||(mmsV(mc)&&mc.v>50));}   // 킬른: MMS 회전수 0.3 rpm 초과 또는 주모터 전류 50 A 초과면 가동 (현장 시험 2026-12-07: 원료 투입량 태그가 가동 중 0)
   const f=e.params.feed;if(f.has)return f.v<=1;return !!downOn(e.id,todayStr());}
+/* 킬른 승온(heat-up) 표시 — 현장 요청 2026-12-07 (7호 정지 중 석탄 4~5 t/h·하소로 출구 200→355℃ 상승을 보고).
+   MMS 기준: 회전수·주모터 전류로는 ‘정지’인데 석탄(메인+하소로)을 2 t/h 이상 때고 있으면 ‘승온 중’, 1 t/h 미만이면 해제(깜박임 방지).
+   상태는 계속 ‘정지’로 두므로 알람·가동률·생산량 계산은 그대로. 기준 2/1 t/h는 추정 → 현장 확인 후 조정 */
+const HEAT={on:2,off:1};
+const heatKiln=e=>e?(e.kiln?e:(e.kref&&/^PH/.test(e.id)?E[e.kref]:null)):null;   // 킬른과 그 P/H만 (석탄밀은 제외)
+function heatUp(e){const k=heatKiln(e);if(!k||!k.params.coal||!isStopped(k))return false;const c=k.params.coal;
+  if(!mmsV(c)){k._heat=false;return false;}k._heat=k._heat?c.v>=HEAT.off:c.v>=HEAT.on;return k._heat;}
+function heatRate(p,min=20){const h=p&&p.hist,t=p&&p.times;if(!mmsV(p)||!h||!t||h.length<2)return null;const n=h.length-1,t1=+new Date(t[n]);
+  for(let i=n-1;i>=0;i--){const dt=(t1-new Date(t[i]))/36e5;if(dt>=min/60)return (h[n]-h[i])/dt;}return null;}   // 최근 min분 이상 구간의 ℃/h
+function heatTxt(e){const k=heatKiln(e),ph=E['PH'+k.kiln],c=k.params.coal,pc=ph&&ph.params.pc,c1=ph&&ph.params.c1,r=heatRate(pc),f=(p,l)=>mmsV(p)?`${l} ${nf(p.v,0)}℃`:'';
+  return ['석탄 '+nf(c.v,1)+' t/h',f(pc,'하소로 출구')+(r!=null&&Math.abs(r)>=1?` (${r>0?'+':''}${nf(r,0)}℃/h)`:''),f(c1,'C1 출구'),mmsV(k.params.rpm)?'회전수 '+nf(k.params.rpm.v,2)+' rpm':''].filter(Boolean).join(' · ');}
+const stName=(e,s)=>s==='stop'&&heatUp(e)?'승온 중':s==='ok'?'정상 운전':ST[s];
+const stCls=(e,s)=>s==='stop'&&heatUp(e)?'act':s;
 function P(label,unit,v,lo,hi,dp,noise,o={}){return Object.assign({label,unit,v,base:v,target:v,lo,hi,dp,noise,hist:[]},o);}
 /* 분석 항목: 값은 QMS 데이터에서만 옵니다 (없으면 '—') */
 const QA=(label,unit,dp,src,fld,o={})=>P(label,unit,0,null,null,dp,0,Object.assign({ana:1,src,fld,spc:1},o));
@@ -2633,7 +2646,7 @@ function buildTags(){
 function updateTagClasses(){
   const m=isMobile();
   EQ.forEach(e=>{const b=TAG['eq'+e.id];if(!b)return;const s=eqStatus(e),on=sel&&sel.type==='eq'&&sel.id===e.id;
-    b.className='tag s-'+s+(on?' sel':'')+(e.major?'':' mini');b.querySelector('small').textContent=on?(e.code+' · '+(s==='ok'?'정상 운전':ST[s])):(RANK[s]>0||s==='stop'?ST[s]:'');
+    b.className='tag s-'+s+(on?' sel':'')+(e.major?'':' mini');b.querySelector('small').textContent=on?(e.code+' · '+stName(e,s)):(RANK[s]>0||s==='stop'?stName(e,s):'');
     const bl=e.area==='raw'&&e.icon==='mountain'&&BLAST.ph;if(bl)b.querySelector('small').textContent=BLAST.ph;
     const show=inTab(e)&&(on||bl||RANK[s]>0||(curTab==='all'?e.major&&(!m||e.kiln):(!m||e.major||e.kref)));b.dataset.hide=show?'':'1';});
   TRUCKS.forEach(t=>{const b=TAG['truck'+t.id];if(!b)return;const on=sel&&sel.type==='truck'&&sel.id===t.id;const hv=hovered==='truck'+t.id;
@@ -2725,10 +2738,11 @@ function frameFx(now,dt){   // 물질 흐름·야드·킬른·차량·선박 등
   FLOWS.forEach(f=>{if(!f.par.visible)return;const on=!f.on||f.on();f.parts.forEach(p=>{p.m.visible=on;if(!on)return;p.t=(p.t+dt*5/f.tot)%1;const q=along(f,p.t*f.tot);p.m.position.set(q.x,q.y+.5,q.z);});});   // f.on: 그 작업을 할 때만 물질이 흐름
   PB_DEF.forEach((d,i)=>{const o=PBOBJ[d.id];if(!o||!EQOBJ[d.id].visible)return;const e=E[d.id];
     if(e.mode==='stack'){o.st.position.x=-19+(REDUCED?0:9*Math.sin(now/7000+i));}else{o.rc.position.x=-8.5-(1-e.params.fill.v/100)*17;}});
-  KILNS.forEach((k,i)=>{const st=isStopped(E[k.id]);k.hz.visible=!st;const pu=REDUCED?.5:.5+.5*Math.sin(now/900+i);
+  KILNS.forEach((k,i)=>{const st=isStopped(E[k.id]),ht=st&&heatUp(E[k.id]);k.hz.visible=!st||ht;const pu=REDUCED?.5:.5+.5*Math.sin(now/900+i);
     if(!st&&!REDUCED){k.spin.rotation.x+=dt*E[k.id].params.rpm.v*.12;k.hz.material.opacity=.4+.16*Math.sin(now/600+i);}
+    if(ht)k.hz.material.opacity=REDUCED?.16:.12+.08*Math.sin(now/1200+i);   // 승온 중: 버너 쪽만 약하게 빛남
     if(k.hot!==!st){k.hot=!st;k.shm.map=k.hot?COLTEX:null;k.shm.needsUpdate=true;}
-    k.shm.emissiveIntensity=st?0:(dark?1.35:1.15)+.25*pu;k.kl.intensity=st?0:(dark?1.8:1)+.4*pu;});
+    k.shm.emissiveIntensity=st?0:(dark?1.35:1.15)+.25*pu;k.kl.intensity=st?(ht?(dark?.6:.35)+.15*pu:0):(dark?1.8:1)+.4*pu;});
   BEACONS.forEach((b,i)=>{const on=!isStopped(E[b.kid]);const ph=REDUCED?1:((now/1000)%1<.5?1:0);   // 가동 중: 1초 주기로 깜빡임 (전 호기 같은 박자)
     b.lm.color.set(on?'#FF5A50':'#8B939E');b.lm.emissiveIntensity=on?(ph?2.1:.08):0;b.sp.visible=on&&!!ph;b.sp.material.opacity=dark?.95:.8;});
   PWW.forEach(w=>{if(!REDUCED&&EQOBJ[w.id].visible)w.wheel.rotation.y+=dt*1.4*E[w.id].params.load.v/80;});
@@ -3099,14 +3113,14 @@ function renderDetail(){
   if(sel.type==='eq'){
     const e=E[sel.id],s=eqStatus(e),bp=e.params[e.bar],pp=e.params[e.primary];
     const worst=Object.values(e.params).filter(p=>pStatus(p)!=='ok').sort((a,b)=>RANK[pStatus(b)]-RANK[pStatus(a)])[0];
-    const head=isStopped(e)?'현재 가동 중단 상태입니다':worst?`${worst.label} ${nf(worst.v,worst.dp)}${worst.unit} · ${limTxt(worst)}`:`${pp.label} ${fv(pp)}${pp.unit}`;
+    const head=isStopped(e)?(heatUp(e)?'킬른 정지 · 버너 점화 승온 중 — '+heatTxt(e):'현재 가동 중단 상태입니다'):worst?`${worst.label} ${nf(worst.v,worst.dp)}${worst.unit} · ${limTxt(worst)}`:`${pp.label} ${fv(pp)}${pp.unit}`;
     const smp=SAMPLES.filter(x=>x.eq===e.id);
     el.innerHTML=`<div class="sheet-handle"></div>
     <div class="dp-head"><div class="dp-ico">${ic(e.icon)}</div><div style="min-width:0"><div class="eyebrow">${AREA[e.area].name} · ${e.code}</div><div class="dp-name">${e.name}</div><div class="dp-sub">${e.spec}</div></div>
      <div class="dp-act"><button type="button" data-act="fly" aria-label="이 설비로 이동" data-tip="이 설비로 이동">${ic('target')}</button><button type="button" data-act="close" aria-label="닫기">${ic('x')}</button></div></div>
-    <div class="dp-st"><span class="badge s-${s}">${s==='ok'?'정상 운전':ST[s]}</span><span>${head}</span></div>
+    <div class="dp-st"><span class="badge s-${stCls(e,s)}">${stName(e,s)}</span><span>${head}</span></div>
     <div class="barrow"><div class="bl"><span>${e.barLabel}</span><b class="num">${fv(bp,0)}%</b></div><div class="bar"><i class="s-${pStatus(bp)==='ok'?'act':pStatus(bp)}" style="width:${bw(bp)}%"></i></div></div>
-    ${off(pp)||isStopped(e)?`<div class="spark tvhit" data-tv="p:${e.id}:${e.primary}" role="button" tabindex="0" aria-label="${pp.label} 기간 그래프 열기"><div class="sh"><span>${pp.label}</span><b>${isStopped(e)?'가동 중단':pp.mo?'MMS 연결 시 표시':'최근 시료 없음'}</b></div></div>`:`<div class="spark tvhit" data-tv="p:${e.id}:${e.primary}" role="button" tabindex="0" aria-label="${pp.label} 기간 그래프 열기"><div class="sh"><span>${pp.label} · ${pp.has?(pp.sok?`출하속보 일별 ${new Set(pp.times.map(t=>+t)).size}일 · 24시 기준`:pp.yd?`재고현황 품위 · ${stamp(pp.time)}`:`${pp.mms?'MMS 실측':'QMS'} 최근 ${pp.hist.length}개 · ${stamp(pp.time)}`):'최근 2분 (가상)'}</span><b class="num">${nf(pp.v,pp.dp)} ${pp.unit}</b></div>${sparkSVG(pp)}</div>`}
+    ${off(pp)||isStopped(e)?`<div class="spark tvhit" data-tv="p:${e.id}:${e.primary}" role="button" tabindex="0" aria-label="${pp.label} 기간 그래프 열기"><div class="sh"><span>${pp.label}</span><b>${isStopped(e)?(heatUp(e)?'승온 중':'가동 중단'):pp.mo?'MMS 연결 시 표시':'최근 시료 없음'}</b></div></div>`:`<div class="spark tvhit" data-tv="p:${e.id}:${e.primary}" role="button" tabindex="0" aria-label="${pp.label} 기간 그래프 열기"><div class="sh"><span>${pp.label} · ${pp.has?(pp.sok?`출하속보 일별 ${new Set(pp.times.map(t=>+t)).size}일 · 24시 기준`:pp.yd?`재고현황 품위 · ${stamp(pp.time)}`:`${pp.mms?'MMS 실측':'QMS'} 최근 ${pp.hist.length}개 · ${stamp(pp.time)}`):'최근 2분 (가상)'}</span><b class="num">${nf(pp.v,pp.dp)} ${pp.unit}</b></div>${sparkSVG(pp)}</div>`}
     <dl class="kv">${kvRows(e)}</dl>
     ${routeBlock(e)}${supplyBlock(e)}${yardBlock(e)}${portBlock(e)}
     ${e.kiln?chemBlock(e.id):''}
@@ -3185,10 +3199,10 @@ function lineKpis(L){
   const rms=RM_DEF.filter(d=>d.tab===L).map(d=>E[d.id]),rmOn=rms.filter(e=>!off(e.params.load)&&e.params.load.v>5),load=rmOn.length?rmOn.reduce((a,e)=>a+e.params.load.v,0)/rmOn.length:null;
   const fk=run.filter(e=>!off(e.params.fcao));let fW=0,fV=0,fSt='ok',fMax=null;fk.forEach(e=>{const p=e.params.fcao;fW+=e.cap;fV+=p.v*e.cap;const st=pStatus(p);if(RANK[st]>RANK[fSt])fSt=st;if(!fMax||p.v>fMax.params.fcao.v)fMax=e;});
   const css=CS_DEF.filter(d=>d.tab===L).map(d=>E[d.id]).filter(e=>!off(e.params.stock)),stock=css.reduce((a,e)=>a+e.params.stock.v,0),lvl=css.length?css.reduce((a,e)=>a+e.params.level.v,0)/css.length:null;
-  const sn=ks.filter(isStopped).map(e=>e.kiln+'호').join('·');
+  const sn=ks.filter(isStopped).map(e=>e.kiln+'호'+(heatUp(e)?'(승온 중)':'')).join('·'),hn=ks.filter(heatUp).map(e=>e.kiln+'호').join('·');
   return [
    tpd==null?{ic:'factory',l:`클링커 생산 (${TAB[L].name})`,v:'—',u:'t/d',s:'공정값 시트에 원료 투입량을 올리면 표시',tip:'호기별 원료 투입량 × 24 ÷ 환산계수'}:
-    {ic:'factory',l:`클링커 생산 (${TAB[L].name})`,v:nf(tpd),u:'t/d',d:rd?`${tpd>=rd?'▲':'▼'} ${nf(Math.abs(tpd/rd*100-100),1)}%`:'',dc:tpd>=rd?'up':'dn',s:`가동 ${run.length}/${ks.length}기 · 설계 ${nf(rd)} t/d 대비 · 가상`,tip:`호기별 원료 투입량 × 24 ÷ 원료/클링커 환산계수 ${CLK_FACTOR} (설비값 가상)`+(sn?` · ${sn} 가동 중단 제외`:'')},
+    {ic:'factory',l:`클링커 생산 (${TAB[L].name})`,v:nf(tpd),u:'t/d',d:rd?`${tpd>=rd?'▲':'▼'} ${nf(Math.abs(tpd/rd*100-100),1)}%`:'',dc:tpd>=rd?'up':'dn',s:`가동 ${run.length}/${ks.length}기${hn?` · ${hn} 승온 중`:''} · 설계 ${nf(rd)} t/d 대비 · 가상`,tip:`호기별 원료 투입량 × 24 ÷ 원료/클링커 환산계수 ${CLK_FACTOR} (설비값 가상)`+(sn?` · ${sn} 가동 중단 제외`:'')},
    {ic:'gauge',l:'원료밀 (R/M)',v:`${rmOn.length}/${rms.length}`,u:'기 가동',s:load==null?'부하 데이터 없음':`평균 부하 ${nf(load,0)}%`,tip:'부하 5% 초과를 가동으로 봅니다. '+rms.map(e=>e.name).join(', ')},
    !fk.length?{ic:'flask',l:'f-CaO (라인 평균)',v:'—',u:'%',s:'최근 14일 QMS 클링커 시료 없음',tip:'가동 호기 클링커 f-CaO, 설계용량 가중평균'}:
     {ic:'flask',l:'f-CaO (라인 평균)',v:nf(fV/fW,2),u:'%',d:fSt==='ok'?'정상':ST[fSt],dc:fSt==='ok'?'up':'dn',s:`최고 ${fMax.kiln}호 ${nf(fMax.params.fcao.v,2)}% · QMS`,tip:'QMS 클링커 시트의 최근 시료 f-CaO, 설계용량 가중평균. 상태는 가장 나쁜 호기 기준'},
@@ -3722,7 +3736,7 @@ function kpiCards(rep){
 /* 킬른 호기 메뉴 */
 function renderKilnNav(){
   if(!setHTML($('#kilnNav'),kilnEqs().map(e=>{const st=eqStatus(e),on=sel&&sel.type==='eq'&&sel.id===e.id;
-    return `<button type="button" class="nav knav${on?' on':''}" data-knav="${e.id}" aria-label="${e.name}">${ic('flame')}<span>${e.kiln}호 킬른</span><small>${st==='ok'?'정상':st==='stop'?'정지':ST[st]}</small><i class="dotst s-${st}"></i></button>`;}).join('')))return;
+    return `<button type="button" class="nav knav${on?' on':''}" data-knav="${e.id}" aria-label="${e.name}">${ic('flame')}<span>${e.kiln}호 킬른</span><small>${st==='ok'?'정상':st==='stop'?(heatUp(e)?'승온 중':'정지'):ST[st]}</small><i class="dotst s-${st}"></i></button>`;}).join('')))return;
   $$('[data-knav]').forEach(b=>b.onclick=()=>{if(view!=='map')location.hash='#map';setTimeout(()=>select({type:'eq',id:b.dataset.knav},{fly:true}),view==='map'?0:40);});
 }
 
@@ -3885,7 +3899,7 @@ function moduleTable(){
   return `<div class="tbl"><table class="ks"><thead><tr><th>호기</th><th class="r">LSF</th><th class="r">SM</th><th class="r">IM</th><th class="r">C₃S</th><th class="r">mC₃S</th><th class="r">요입 LSF</th></tr></thead><tbody>${kilnEqs().map(e=>{
     const avg=f=>winAvg('clk:'+e.id,f),fl=winAvg('feed:'+e.id,'LSF');
     const L=avg('LSF'),q=x=>x==null?'—':x;
-    return `<tr><td><b>${e.kiln}호</b>${isStopped(e)?' <small style="color:var(--fg3)">정지</small>':''}</td><td class="r num">${q(L==null?null:nf(L,1))}</td><td class="r num">${q(avg('SM')==null?null:nf(avg('SM'),2))}</td><td class="r num">${q(avg('IM')==null?null:nf(avg('IM'),2))}</td><td class="r num">${q(avg('C3S')==null?null:nf(avg('C3S'),1))}</td><td class="r num">${q(avg('mC3S')==null?null:nf(avg('mC3S'),1))}</td><td class="r num">${q(fl==null?null:nf(fl,1))}</td></tr>`;}).join('')}</tbody></table></div>`;
+    return `<tr><td><b>${e.kiln}호</b>${isStopped(e)?` <small style="color:var(--fg3)">${heatUp(e)?'승온 중':'정지'}</small>`:''}</td><td class="r num">${q(L==null?null:nf(L,1))}</td><td class="r num">${q(avg('SM')==null?null:nf(avg('SM'),2))}</td><td class="r num">${q(avg('IM')==null?null:nf(avg('IM'),2))}</td><td class="r num">${q(avg('C3S')==null?null:nf(avg('C3S'),1))}</td><td class="r num">${q(avg('mC3S')==null?null:nf(avg('mC3S'),1))}</td><td class="r num">${q(fl==null?null:nf(fl,1))}</td></tr>`;}).join('')}</tbody></table></div>`;
 }
 function acceptTable(){
   const a=(QD&&QD.accept)||[];if(!a.length)return '<div class="note">인수검사 데이터가 없습니다.</div>';
@@ -3902,8 +3916,8 @@ function kilnTable(){
   const cls=p=>{const s=pStatus(p);return off(p)||s==='ok'?'':'st-'+s;};
   return `<div class="tbl"><table class="ks"><thead><tr><th>호기</th><th>상태</th><th>클링커 생산 (가상)</th><th class="r">소성대 온도</th><th class="r">입구 CO</th><th class="r">f-CaO (QMS)</th><th class="r">LSF</th><th class="r">C₃S</th><th class="r">mC₃S</th><th class="r">최근 시료</th><th></th></tr></thead><tbody>${kilnEqs().map(e=>{
     const s=eqStatus(e),p=e.params,t=kilnTpd(e.id),hasC=!isStopped(e)&&p.cao.has,c=chem(e.id);
-    return `<tr class="krw" data-kiln="${e.id}" tabindex="0"><td><b>${e.kiln}호</b> <small style="color:var(--fg3)">${nf(e.cap)} t/d</small></td><td><span class="badge s-${s}">${s==='ok'?'정상 운전':ST[s]}</span></td>
-     <td style="min-width:150px"><div class="hb"><div class="hl"><span class="num">${s==='stop'?'가동 중단':nf(t)+' t/d'}</span><span class="num">${s==='stop'?'':nf(t/e.cap*100,0)+'%'}</span></div><div class="bar"><i class="s-act" style="width:${s==='stop'?0:clamp(t/e.cap*100,0,100)}%"></i></div></div></td>
+    return `<tr class="krw" data-kiln="${e.id}" tabindex="0"><td><b>${e.kiln}호</b> <small style="color:var(--fg3)">${nf(e.cap)} t/d</small></td><td><span class="badge s-${stCls(e,s)}"${heatUp(e)?` data-tip="${esc(heatTxt(e))}"`:''}>${stName(e,s)}</span></td>
+     <td style="min-width:150px"><div class="hb"><div class="hl"><span class="num">${s==='stop'?(heatUp(e)?'승온 중 · 생산 0':'가동 중단'):nf(t)+' t/d'}</span><span class="num">${s==='stop'?'':nf(t/e.cap*100,0)+'%'}</span></div><div class="bar"><i class="s-act" style="width:${s==='stop'?0:clamp(t/e.cap*100,0,100)}%"></i></div></div></td>
      <td class="r num ${cls(p.bzt)}">${fv(p.bzt)} ℃</td><td class="r num ${cls(p.co)}">${fv(p.co)} ppm</td><td class="r num ${cls(p.fcao)}">${fv(p.fcao,2)}%</td>
      <td class="r num">${hasC?nf(c.lsf,1):'—'}</td><td class="r num">${hasC?nf(c.c3s,1):'—'}</td><td class="r num">${hasC&&c.mc3s!=null?nf(c.mc3s,1):'—'}</td><td class="r">${p.fcao.has?stamp(p.fcao.time):p.fcao.lastTs?`<small style="color:var(--warn)">${md(tsDate(p.fcao.lastTs))}</small>`:'—'}</td><td>${ic('chevR')}</td></tr>`;}).join('')}</tbody></table></div>`;
 }
@@ -4290,7 +4304,7 @@ async function handleFiles(list){
 function statHTML(){
   const m=QMETA||{};
   let h=`<div class="stat"><div class="row"><span>지금 분석값</span>${m.source==='embedded'?'<span class="badge s-idle">내장 기본 데이터</span>':SERVER?'<span class="badge s-act">팀 공유 데이터</span>':'<span class="badge s-act">올린 파일 (이 PC)</span>'}</div>`;
-  h+=`<div class="row"><span>화면 버전</span><b class="num">2026-12-07 16:04</b></div>`;
+  h+=`<div class="row"><span>화면 버전</span><b class="num">2026-12-07 16:15</b></div>`;
   h+=`<div class="row"><span>파일</span><b>${esc(m.fileName||'-')}</b></div><div class="row"><span>기간</span><b>${QD&&QD.from?QD.from+' ~ '+QD.to:'-'}</b></div>`;
   {const ids=['K3','K4','K5','K6','K7','RM3','RM4','RM5','RM51','RM6','RM7'].filter(id=>E[id]&&((CFG.down||[]).some(x=>x.k===id)||QAUTO.some(a=>a.k===id)));
    if(ids.length)h+=`<div class="row"><span>가동 판단</span><b style="white-space:normal;text-align:right">${ids.map(id=>`${esc(E[id].name)} ${runWhy(id)}`).join('<br>')}</b></div>`;}
@@ -4543,7 +4557,7 @@ function setupWall(){
   if(start&&!isMobile())setWall(true);
 }
 /* 새 화면 버전 자동 반영: 서버의 화면 파일이 바뀌면 스스로 다시 엽니다 (상황판은 새로고침할 사람이 없으므로) */
-const BUILD='2026-12-07 16:04';
+const BUILD='2026-12-07 16:15';
 function checkPageVersion(s){
   if(!s||!s.page||BUILD.indexOf('B365_BUILD')>=0||s.page===BUILD)return;
   let tried=null;try{tried=sessionStorage.getItem('b365-reload');}catch(e){}
@@ -4690,7 +4704,7 @@ async function buildPptx(D){
   {const S=mkSlide(),run=D.kilns.filter(k=>k.st!=='stop'),bad=D.kilns.filter(k=>k.st==='bad');
    pptFrame(S,D,3,`킬른 5기 중 <em>${run.length}기 가동</em>,`,bad.length?`현재 <em>${bad.map(k=>k.e.kiln+'호').join('·')}</em> 관리기준 이탈`:'현재 가동 호기 <em>이탈 없음</em>');
    const q=(v,dp)=>v==null?'—':nf(v,dp),rows=[['호기','설계 (t/d)','현재 상태','생산 일평균 (t/d)','설계 대비','가동률','f-CaO 평균','기준 이탈','LSF','SM','IM','C₃S','mC₃S']];
-   D.kilns.forEach(k=>{const kp=k.kp,ran=kp&&kp.hrs>0;rows.push([{t:k.e.kiln+'호',b:1},nf(k.e.cap),{t:stTxt(k.st),c:k.st==='bad'?C.bad:k.st==='warn'?C.warn:k.st==='stop'?C.fg3:C.ok,b:1,al:'ctr'},ran?nf(kp.tpd):'—',ran?nf(kp.tpd/k.e.cap*100,1)+'%':'—',kp?nf(kp.hrs/(kp.days*24)*100,1)+'%':'—',
+   D.kilns.forEach(k=>{const kp=k.kp,ran=kp&&kp.hrs>0;rows.push([{t:k.e.kiln+'호',b:1},nf(k.e.cap),{t:stName(k.e,k.st),c:k.st==='stop'&&heatUp(k.e)?C.accent:k.st==='bad'?C.bad:k.st==='warn'?C.warn:k.st==='stop'?C.fg3:C.ok,b:1,al:'ctr'},ran?nf(kp.tpd):'—',ran?nf(kp.tpd/k.e.cap*100,1)+'%':'—',kp?nf(kp.hrs/(kp.days*24)*100,1)+'%':'—',
      k.fc?{t:nf(k.fc.avg,2)+'%',c:k.fc.avg<FCAO_LIM[0]||k.fc.avg>FCAO_LIM[1]?C.bad:C.fg,b:1}:'—',k.fc?`${k.out}/${k.fc.n}일`:'—',q(k.LSF,1),q(k.SM,2),q(k.IM,2),q(k.C3S,1),q(k.mC3S,1)]);});
    S.box(PM,2.05,CW,3.2);S.table(PM+.2,2.2,CW-.4,[.75,.95,1.15,1.45,1,.9,1.1,1.05,.75,.7,.7,.75,.8],rows,{rowH:.47,sz:11.5});
    S.text(PM+.2,5.42,CW-.4,1.4,[[['02',{b:1,c:C.accent}],['  읽는 법',{b:1,c:C.fg}]],`현재 상태는 지금 시점, 나머지는 선택 기간(${period}) 기준입니다. 생산 일평균 = 원료 투입량 × 24 ÷ ${CLK_FACTOR} (${D.virt?'가상':'DCS'}). 가동률 = (달력시간 − 정지시간) ÷ 달력시간.`,`f-CaO·LSF·SM·IM·C₃S·mC₃S(=C₃S − 4.071×f-CaO)는 QMS 클링커(LIMS) 일평균의 기간 평균입니다. 기준 이탈은 일평균이 사내 관리기준 ${fcaoTxt()}를 벗어난 날 수입니다.`],{sz:10.5,c:C.fg2,sp:120000,gap:3});
