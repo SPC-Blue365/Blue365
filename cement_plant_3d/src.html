@@ -950,7 +950,7 @@ const AREA=Object.fromEntries(AREAS.map(a=>[a.id,a]));
 /* 원료밀(R/M) · 원료 사일로 · 클링커 사일로 · 시멘트 밀(C/M) · 시멘트 사일로 */
 const RM_DEF=[{id:'RM3',code:'RM-3',n:'3',tab:'A',cap:200,z:-46,to:'RS3',stop:1},{id:'RM4',code:'RM-4',n:'4',tab:'A',cap:200,z:-38,to:'RS4'},{id:'RM5',code:'RM-5',n:'5',tab:'A',cap:210,z:-30,to:'RS5'},{id:'RM51',code:'RM-5-1',n:'5-1',tab:'A',cap:150,z:-22,to:'RS5'},{id:'RM6',code:'RM-6',n:'6',tab:'B',cap:520,z:-9,to:'RS62'},{id:'RM7',code:'RM-7',n:'7',tab:'B',cap:520,z:5,to:'RS72'}];
 const RS_DEF=[{id:'RS3',code:'RS-3',n:'3',tab:'A',x:18,z:-44,k:'K3',cap:3000},{id:'RS4',code:'RS-4',n:'4',tab:'A',x:18,z:-35,k:'K4',cap:3000},{id:'RS5',code:'RS-5',n:'5',tab:'A',x:18,z:-26,k:'K5',cap:3000},
-  {id:'RS61',code:'RS-6-1',n:'6-1',tab:'B',x:14,z:-11,k:'K6',cap:8000},{id:'RS62',code:'RS-6-2',n:'6-2',tab:'B',x:20,z:-11,k:'K6',cap:8000},{id:'RS71',code:'RS-7-1',n:'7-1',tab:'B',x:14,z:3,k:'K7',cap:8000},{id:'RS72',code:'RS-7-2',n:'7-2',tab:'B',x:20,z:3,k:'K7',cap:8000}];
+  {id:'RS61',code:'RS-6-1',n:'6-1',tab:'B',x:14,z:-11,k:'K6',cap:40000},{id:'RS62',code:'RS-6-2',n:'6-2',tab:'B',x:20,z:-11,k:'K6',cap:40000},{id:'RS71',code:'RS-7-1',n:'7-1',tab:'B',x:14,z:3,k:'K7',cap:40000},{id:'RS72',code:'RS-7-2',n:'7-2',tab:'B',x:20,z:3,k:'K7',cap:40000}];
 const CS_DEF=[{id:'CS2',code:'CS-2',n:'2',tab:'A',x:97,z:-44,cap:15000},{id:'CS4',code:'CS-4',n:'4',tab:'A',x:97,z:-35,cap:15000},{id:'CS5',code:'CS-5',n:'5',tab:'A',x:97,z:-26,cap:15000},
   {id:'CS61',code:'CS-6-1',n:'6-1',tab:'B',x:96,z:-10,cap:30000},{id:'CS62',code:'CS-6-2',n:'6-2',tab:'B',x:106,z:-10,cap:30000},{id:'CS63',code:'CS-6-3',n:'6-3',tab:'B',x:116,z:-10,cap:30000},
   {id:'CS64',code:'CS-6-4',n:'6-4',tab:'B',x:96,z:0,cap:30000,sep:1},{id:'CS65',code:'CS-6-5',n:'6-5',tab:'B',x:106,z:0,cap:30000},{id:'CS66',code:'CS-6-6',n:'6-6',tab:'B',x:116,z:0,cap:30000,sep:1}];
@@ -1015,6 +1015,7 @@ function kilnEq(d,i){
    params:{
     bzt:P('소성대 온도 (고온계)','℃',1452+v*10,1400,1500,0,4,{ev:1,src:dk,fld:'bzt',...g2}),
     cur:P('주모터 전류','A',Math.round(612*sc),B?null:Math.round(520*sc),B?null:Math.round(720*sc),0,6*sc,g2),   /* 6·7호: MMS 실측(A+B 합계) — 관리기준은 현장 값 받으면 설정 */
+    ...(B?{kw:MO('주모터 전력','kW',0,g2)}:{}),   /* 6·7호: MMS 킬른 구동 전력 (부하 %는 정격 받으면) */
     o2:P('킬른 입구 O₂','%',2.6+v*.2,1.5,4.0,1,.06,{src:dk,fld:'o2',...g2}),
     co:P('킬른 입구 CO','ppm',180+v*60,null,800,0,25,{ev:1,min:0,src:dk,fld:'co',mult:10000,...g2}),
     nox:P('킬른 입구 NOx','ppm',820+v*40,null,1200,0,15,g2),
@@ -1037,14 +1038,14 @@ function kilnEq(d,i){
 function phEq(d,i){
   const v=[.4,-.3,0,.2,-.5][i],H=d.line==='B'?30:24;
   return {id:'PH'+d.n,code:'PH-'+d.n,n:String(d.n),name:d.n+'호 P/H',kref:'K'+d.n,tab:d.line,area:'burn',icon:'flame',spec:'예열기 · 5단 사이클론 · 하소로',bar:'calc',barLabel:'킬른 입구 하소율',primary:'c1',anchor:[30,H+3,d.z],
-   params:{calc:P('킬른 입구 하소율','%',93.5+v,90,97,1,.25,{min:0,max:100}),c1:P('C1 출구 가스 온도','℃',318+v*8,null,345,0,2,{ev:1}),pc:P('하소로 출구 온도','℃',878+v*4,860,900,0,2.5,{src:'dcs:K'+d.n,fld:'pc'}),press:P('C1 출구 정압','mmAq',-520+v*10,null,null,0,6),
+   params:{calc:P('킬른 입구 하소율','%',93.5+v,90,97,1,.25,{min:0,max:100}),c1:P('C1 출구 가스 온도','℃',318+v*8,null,345,0,2,{ev:1}),pc:P('하소로 출구 온도','℃',878+v*4,d.line==='B'?null:860,d.line==='B'?null:900,0,2.5,{src:'dcs:K'+d.n,fld:'pc'}),press:P('C1 출구 정압','mmAq',-520+v*10,null,null,0,6),
     ...(d.line==='B'?{idf:P('IDF 출구 정압','mbar',-15+v*2,null,null,1,.3)}:{})}};   /* 6·7호: MMS에 있는 항목 (관리기준은 현장 값 받으면 설정) */
 }
 function rmEq(d,i){
   const v=[.1,-.2,.3,0,-.1,.2][i];
   return {id:d.id,code:d.code,n:d.n,name:d.n+'호 R/M',stop:!!d.stop,tab:d.tab,area:'raw',icon:'gauge',spec:`원료밀 · 설계 ${d.cap} t/h (가상)`,bar:'load',barLabel:'부하',primary:'lsf',
    params:{load:P('부하','%',86+v*6,null,98,0,.8,{min:0,max:100}),prod:P('생산량','t/h',Math.round(d.cap*.9),Math.round(d.cap*.8),null,0,d.cap*.01),lsf:QA('원료 LSF','',1,'raw:'+d.id,'LSF'),sm:QA('원료 SM','',2,'raw:'+d.id,'SM'),im:QA('원료 IM','',2,'raw:'+d.id,'IM'),mgo:QA('원료 MgO','%',2,'raw:'+d.id,'MgO'),r90:QA('90 µm 잔사','%',1,'res:'+d.id,'r90'),r200:QA('200 µm 잔사','%',1,'res:'+d.id,'r200'),
-    ...(d.tab==='B'?{cur:P('주모터 전류','A',180+v*10,null,null,0,2),dp:P('밀 차압 ΔP','mbar',67+v*3,null,null,1,.4),vib:P('밀 진동','mm/s',1.9+v*.1,null,null,2,.04),tin:P('밀 입구 가스 온도','℃',293+v*5,null,null,0,1.5),tout:P('밀 출구 가스 온도','℃',100+v*3,null,null,0,.6)}:{})}};   /* 6·7호 R/M: MMS에 있는 항목 (관리기준은 현장 값 받으면 설정) */
+    ...(d.tab==='B'?{cur:P('주모터 전류','A',180+v*10,null,null,0,2),kw:MO('주모터 전력','kW',0),dp:P('밀 차압 ΔP','mbar',67+v*3,null,null,1,.4),vib:P('밀 진동','mm/s',1.9+v*.1,null,null,2,.04),tin:P('밀 입구 가스 온도','℃',293+v*5,null,null,0,1.5),tout:P('밀 출구 가스 온도','℃',100+v*3,null,null,0,.6)}:{})}};   /* 6·7호 R/M: MMS에 있는 항목 (관리기준은 현장 값 받으면 설정) */
 }
 function qryEq(d,i){
   return {id:d.id,code:'QRY-'+d.n.slice(0,2),n:d.n,name:d.n+' 광산',area:'raw',major:1,icon:'mountain',spec:`석회석 광산 · 벤치 채광 · ${d.cr==='CRG'?'G/C':'H/C'} 크러셔로 운반 (배정 가상)`,bar:'rate',barLabel:'가동률',primary:'cao',
@@ -1083,8 +1084,8 @@ function pbEq(d,i){
 }
 function rsEq(d,i){
   const lv=[64,71,58,66,73,55,69][i];
-  return {id:d.id,code:d.code,n:d.n,name:d.n+'호 원료 사일로',tab:d.tab,area:'raw',icon:'silo',spec:`킬른 투입 원료 저장 · 용량 ${nf(d.cap)} t (가상)`,bar:'level',barLabel:'레벨',primary:'level',
-   params:{level:P('레벨','%',lv,30,92,0,.5,{min:0,max:100}),stock:P('저장량','t',Math.round(d.cap*lv/100),null,null,0,d.cap*.003),lsf:QA('투입 원료 LSF','',1,'raws:'+d.id,'LSF')}};
+  return {id:d.id,code:d.code,n:d.n,name:d.n+'호 원료 사일로',tab:d.tab,area:'raw',icon:'silo',spec:`킬른 투입 원료 저장 · 용량 ${nf(d.cap)} t (${d.tab==='B'?'추정 — MMS 레벨·저장량으로 역산':'가상'})`,bar:'level',barLabel:'레벨',primary:'level',
+   params:{level:P('레벨','%',lv,30,92,0,.5,{min:0,max:100}),stock:P('저장량','t',Math.round(d.cap*lv/100),null,null,0,0,{derived:1}),lsf:QA('투입 원료 LSF','',1,'raws:'+d.id,'LSF')}};
 }
 function csEq(d,i){
   const lv=[61,55,48,72,64,58,41,67,36][i];
@@ -3252,6 +3253,7 @@ let evTimer=0;
 function pbCons(L){const n=KILN_DEF.filter(d=>d.line===L&&!isStopped(E['K'+d.n])).length,cap=PB_DEF.find(d=>d.tab===L).cap;return Math.min(2,n)*cap/(PB_DAYS[L]*24)/2;}
 function stepSupply(){
   SL_DEF.forEach(d=>{const e=E[d.id];e.params.stock.v=Math.round(d.cap*e.params.level.v/100);});   // 시멘트 사일로 저장량 = 용량 × 레벨
+  RS_DEF.forEach(d=>{const e=E[d.id];if(!mmsV(e.params.stock))e.params.stock.v=Math.round(d.cap*e.params.level.v/100);});   // 원료 사일로 저장량 = 용량 × 레벨 (6·7호는 MMS 저장량 TON이 오면 그 값)
   OSP_DEF.forEach(o=>{const e=E[o.id];e.params.out.v=o.pw.reduce((a,p)=>a+E[p].params.rate.v,0);e.params.stock.v=e.cap*e.params.fill.v/100;});
   ['A','B'].forEach(L=>{const ys=PB_DEF.filter(d=>d.tab===L).map(d=>E[d.id]);
     /* 현장 제공 (2026-11-25): 킬른 2기 모두 가동 시 한 야드를 다 쓰는 데 기존(4·5K) 약 3.5일, 신설(6·7K) 약 2일
