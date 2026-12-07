@@ -847,9 +847,11 @@ function isStopped(e){if(!e)return false;if(e.kref)return isStopped(E[e.kref]);i
 function P(label,unit,v,lo,hi,dp,noise,o={}){return Object.assign({label,unit,v,base:v,target:v,lo,hi,dp,noise,hist:[]},o);}
 /* 분석 항목: 값은 QMS 데이터에서만 옵니다 (없으면 '—') */
 const QA=(label,unit,dp,src,fld,o={})=>P(label,unit,0,null,null,dp,0,Object.assign({ana:1,src,fld,spc:1},o));
+/* MMS 전용 항목: 값은 MMS 실측에서만 옵니다 (없으면 '—', 가상값 없음) */
+const MO=(label,unit,dp,o={})=>P(label,unit,0,o.lo??null,o.hi??null,dp,0,Object.assign({mo:1},o));
 function pStatus(p){
   if(p.kid&&isStopped(E[p.kid]))return 'ok';
-  if(p.ana&&!p.has)return 'ok';
+  if((p.ana||p.mo)&&!p.has)return 'ok';
   if(p.lo==null&&p.hi==null)return 'ok';
   if((p.hi!=null&&p.v>p.hi)||(p.lo!=null&&p.v<p.lo))return 'bad';
   const m=(p.lo!=null&&p.hi!=null)?(p.hi-p.lo)*0.1:Math.abs(p.hi??p.lo)*0.04;
@@ -1001,18 +1003,18 @@ const BLAINE_LIM={'1종':[3200,3500,3350],'3종':[4300,4700,4500],'S/C2종':[380
 
 function kilnEq(d,i){
   const v=[.4,-.3,0,.2,-.5][i],sc=d.cap/5000,feed=Math.round(d.cap*CLK_FACTOR/24*.995),R=2.2*Math.sqrt(d.cap/5000);
-  const g2={grp:'킬른'},g3={grp:'쿨러'},g4={grp:'클링커 품질 (QMS)'},dk='dcs:K'+d.n,ck='clk:K'+d.n;
+  const B=d.line==='B',g2={grp:'킬른'},g3={grp:'쿨러'},g4={grp:'클링커 품질 (QMS)'},dk='dcs:K'+d.n,ck='clk:K'+d.n;
   const ox=[[65.9,21.5,5.25,3.3],[65.6,21.7,5.15,3.35],[65.8,21.6,5.2,3.3],[66.0,21.4,5.3,3.25],[65.5,21.8,5.1,3.4]][i];
   return {id:'K'+d.n,code:'KL-'+d.n,n:String(d.n),name:d.n+'호 킬른',kiln:d.n,cap:d.cap,z:d.z,line:d.line,tab:d.line,major:1,area:'burn',icon:'flame',
    spec:`설계 ${nf(d.cap)} t/d · 로터리 킬른 · 그레이트 쿨러`,bar:'mload',barLabel:'주모터 부하',primary:'bzt',anchor:[52,4.35+R+3,d.z],
    params:{
     bzt:P('소성대 온도 (고온계)','℃',1452+v*10,1400,1500,0,4,{ev:1,src:dk,fld:'bzt',...g2}),
-    cur:P('주모터 전류','A',Math.round(612*sc),Math.round(520*sc),Math.round(720*sc),0,6*sc,g2),
+    cur:P('주모터 전류','A',Math.round(612*sc),B?null:Math.round(520*sc),B?null:Math.round(720*sc),0,6*sc,g2),   /* 6·7호: MMS 실측(A+B 합계) — 관리기준은 현장 값 받으면 설정 */
     o2:P('킬른 입구 O₂','%',2.6+v*.2,1.5,4.0,1,.06,{src:dk,fld:'o2',...g2}),
     co:P('킬른 입구 CO','ppm',180+v*60,null,800,0,25,{ev:1,min:0,src:dk,fld:'co',mult:10000,...g2}),
     nox:P('킬른 입구 NOx','ppm',820+v*40,null,1200,0,15,g2),
     rpm:P('회전수','rpm',[3.6,3.7,3.7,4.0,4.1][i],null,null,1,.02,g2),
-    feed:P('원료 투입량','t/h',feed,Math.round(feed*.9),Math.round(feed*1.07),0,1.5*sc,{src:dk,fld:'feed',...g2}),
+    feed:P('원료 투입량','t/h',feed,B?null:Math.round(feed*.9),B?null:Math.round(feed*1.07),0,1.5*sc,{src:dk,fld:'feed',...g2}),
     coal:P('석탄 투입량','t/h',Math.round(feed*.09*10)/10,null,null,1,.15*sc,{src:dk,fld:'coal',...g2}),
     mload:P('주모터 부하','%',74+v*3,null,95,0,.8,{min:0,max:100,src:dk,fld:'mload',...g2}),
     eff:P('냉각 효율','%',72+v,65,null,0,.4,{min:0,max:100,...g3}),
@@ -1023,6 +1025,7 @@ function kilnEq(d,i){
     feedLsf:QA('요입 원료 LSF','',1,'feed:K'+d.n,'LSF',g4),
     k2o:QA('클링커 K₂O','%',2,ck,'K2O',g4),
     cl:QA('클링커 Cl','ppm',0,ck,'Cl',g4),
+    ...(d.line==='B'?{fcaoX:MO('f-CaO (XRF, MMS 참고)','%',2,g4)}:{}),   /* 현장 결정 2026-12-07: QMS f-CaO와 별도 참고 항목 */
     cao:QA('CaO','%',2,ck,'CaO',{chem:1,spc:0}),sio2:QA('SiO₂','%',2,ck,'SiO2',{chem:1,spc:0}),al:QA('Al₂O₃','%',2,ck,'Al2O3',{chem:1,spc:0}),fe:QA('Fe₂O₃','%',2,ck,'Fe2O3',{chem:1,spc:0}),mgo:QA('MgO','%',2,ck,'MgO',{chem:1,spc:0}),so3:QA('SO₃','%',2,ck,'SO3',{chem:1,spc:0})
    },stop:!!d.stop};
 }
@@ -1084,11 +1087,13 @@ function csEq(d,i){
    spec:(d.sep?'3종 시멘트용 · 수출 클링커 겸용 (별도 관리) · ':'')+`용량 ${nf(d.cap)} t (가상)`,bar:'level',barLabel:'레벨',primary:'level',
    params:{level:P('레벨','%',lv,20,95,0,.3,{min:0,max:100}),stock:P('재고','t',Math.round(d.cap*lv/100),null,null,0,d.cap*.002)}};
 }
+const CM_MMS=['2','3','4'];
 function cmEq(d,i){
   const id='CM'+d.n,c=CUR[id],bl=BLAINE_LIM[(c&&c.prod)||'1종'],cap=[120,120,130,110,180,200][i];
   return {id,code:'CM-'+d.n,n:d.n,name:d.n+'호 C/M',tab:'C',major:1,area:'grind',icon:'gauge',spec:`시멘트 밀 · 설계 ${cap} t/h (가상)`,bar:'load',barLabel:'부하',primary:'blaine',
    params:{load:P('부하','%',[84,82,86,79,88,83][i],null,97,0,.8,{min:0,max:100}),prod:P('투입량','t/h',Math.round(cap*.92),Math.round(cap*.8),null,0,cap*.01,{src:'cemop:'+id,fld:'feed'}),
-    blaine:QA('분말도 (Blaine)','cm²/g',0,'cem:'+id,'blaine',{spcProd:1}),r45:QA('45 µm 잔사','%',1,'cem:'+id,'r45',{spcProd:1}),so3:QA('SO₃','%',2,'cem:'+id,'SO3',{spcProd:1}),loi:QA('강열감량','%',2,'cem:'+id,'LOI',{spcProd:1}),mgo:QA('MgO','%',2,'cem:'+id,'MgO',{spcProd:1}),temp:P('밀 출구 온도','℃',104,null,120,0,1,{src:'cemop:'+id,fld:'temp'})}};
+    blaine:QA('분말도 (Blaine)','cm²/g',0,'cem:'+id,'blaine',{spcProd:1}),r45:QA('45 µm 잔사','%',1,'cem:'+id,'r45',{spcProd:1}),so3:QA('SO₃','%',2,'cem:'+id,'SO3',{spcProd:1}),loi:QA('강열감량','%',2,'cem:'+id,'LOI',{spcProd:1}),mgo:QA('MgO','%',2,'cem:'+id,'MgO',{spcProd:1}),temp:P('밀 출구 온도','℃',104,null,120,0,1,{src:'cemop:'+id,fld:'temp'}),
+    ...(CM_MMS.includes(d.n)?{kw:MO('주모터 전력','kW',0),kwht:MO('전력 원단위','kWh/t',1)}:{})}};   /* 2·3·4호만 MMS (현장 확인 2026-12-07) */
 }
 function slEq(d,i){
   const lv=[55,38,58,72,61,44,66,16.6,49,33][i];
@@ -1150,9 +1155,16 @@ const ANCH_EQ=()=>({id:'ANCH',code:'ANCH',name:'삼척항 외항',tab:'P',area:'
 const DHP_EQ=()=>({id:'DHP',code:'DH-PORT',name:'동해항',tab:'P',area:'ship',icon:'ship',spec:'동해공장 항만 · 수출 클링커 선적 · 유연탄·Pet-coke 하역 (출하속보 기준) · 3D는 삼척항 오른쪽에 그린 가상 배치',bar:'soon',barLabel:'다음 입·출항 임박도 (7일 = 0%)',primary:'next',
   params:{soon:P('일정 임박도','%',0,null,null,0,0,{derived:1,min:0,max:100}),next:P('다음 입·출항까지','일',0,null,null,0,0,{derived:1}),clk:P('동해 클링커 재고','t',0,null,null,0,0,{derived:1}),cem:P('동해 시멘트 재고','t',0,null,null,0,0,{derived:1})}});
 
+/* MMS에만 있는 설비 (현장 결정 2026-12-07): 6·7호 라인 석탄밀, WHRSG(폐열발전) — 값은 MMS 실측만 (매칭 전에는 '—'), 3D 위치는 가상 배치 (7호 킬른 남쪽 빈터) */
+const CML_DEF=[{id:'CML6',n:'6',no:'4',k:'K6',x:62,z:-89},{id:'CML7',n:'7',no:'5',k:'K7',x:74,z:-89}]   /* MMS 태그 목록: 6K 칸 = #4 Coal Mill, 7K 칸 = #5 Coal Mill (킬른 대응은 목록 칸 기준 · 추정) */,WHR_XZ=[40,-89];
+function cmlEq(d){return {id:d.id,code:'CML-'+d.no,n:d.no,name:`#${d.no} 석탄밀 (${d.n}호 라인)`,tab:'B',area:'burn',icon:'gauge',kref:d.k,
+  spec:`${d.n}호 킬른 미분탄 (추정) · MMS ‘No.${d.n} Line > COAL MILL’ · 값은 MMS 실측만 · 위치는 가상 배치`,bar:'load',barLabel:'부하',primary:'cur',
+  params:{load:MO('부하','%',0,{min:0,max:100}),cur:MO('주모터 전류','A',0),prod:MO('미분탄 생산량','t/h',1),tout:MO('밀 출구 온도','℃',0),...(d.n==='6'?{pet:MO('Pet-coke 투입량','t/h',1)}:{})}};}
+const WHR_EQ=()=>({id:'WHR',code:'WHRSG',name:'WHRSG (폐열발전)',tab:'B',area:'burn',icon:'flame',spec:'6·7호 킬른 폐열 보일러 · 스팀 터빈 · MMS ‘WHRSG’ · 값은 MMS 실측만 · 위치는 가상 배치',bar:'genp',barLabel:'발전 부하 (정격 대비)',primary:'gen',
+  params:{genp:MO('발전 부하 (정격 대비)','%',0,{min:0,max:100}),gen:MO('발전량','kW',0),t6:MO('6호 보일러 입구 온도','℃',0),t7:MO('7호 보일러 입구 온도','℃',0),f6:MO('6호 SH 출구 증기량','t/h',1),f7:MO('7호 SH 출구 증기량','t/h',1)}});
 const EQ=[
  ...QRY_DEF.map(qryEq),...CR_DEF.map(crEq),...CC_DEF.map(ccEq),...OSP_DEF.map(ospEq),...PW_DEF.map(pwEq),...PB_DEF.map(pbEq),subYardEq(),
- ...RM_DEF.map(rmEq),...RS_DEF.map(rsEq),...KILN_DEF.map(phEq),...KILN_DEF.map(kilnEq),...CS_DEF.map(csEq),...CM_DEF.map(cmEq),...SL_DEF.map(slEq),
+ ...RM_DEF.map(rmEq),...RS_DEF.map(rsEq),...KILN_DEF.map(phEq),...KILN_DEF.map(kilnEq),...CS_DEF.map(csEq),...CML_DEF.map(cmlEq),WHR_EQ(),...CM_DEF.map(cmEq),...SL_DEF.map(slEq),
  ...PIER_DEF.map(pierEq),...BERTH_DEF.map(berthEq),ANCH_EQ(),DHP_EQ(),...DHCK_DEF.map(dhckEq),netYardEq({id:'DHCY',code:'DH-YARD',name:'동해항 임시 야적장',tab:'P',fill:46,spec:'하역한 유연탄·Pet-coke 임시 야적 · 4면 방진망 · 벌크차량으로 삼척공장 치장 반입 (현장 제공) · 저장률은 가상'}),netYardEq({id:'COALY',code:'CY',name:'석탄 치장',tab:'all',fill:58,spec:'삼척공장 유연탄·Pet-coke 치장 · 3~5호와 6·7호 킬른 사이 · 4면 방진망 · 동해항에서 벌크차량 반입 (현장 제공) · 저장률은 가상'}),
  {id:'DSP',code:'DS-1',name:'출하장',area:'ship',tab:'C',major:1,icon:'truck',spec:'벌크 출하 레인 1 · 계량대 1',bar:'prog',barLabel:'금일 계획 대비',primary:'ship',anchor:[34,10,37],
   params:{prog:P('금일 계획 대비','%',62,null,null,0,0,{derived:1,min:0,max:100}),ship:P('금일 출하량','t',3240,null,null,0,0,{counter:1}),plan:P('금일 출하 계획','t',5200,null,null,0,0,{counter:1}),wait:P('진입·계량 차량','대',2,null,8,0,0,{counter:1})}},
@@ -1167,7 +1179,7 @@ const allParams=()=>EQ.flatMap(e=>Object.entries(e.params).map(([k,p])=>({e,k,p}
 allParams().forEach(({p})=>{let v=p.v;const h=[];for(let i=0;i<90;i++){v+= (p.base-v)*.15+gauss()*(p.noise||0);h.unshift(v);}h[h.length-1]=p.v;p.hist=h;p.prev=pStatus(p);});
 function eqStatus(e){if(isStopped(e))return 'stop';let s='ok';for(const p of Object.values(e.params)){const t=pStatus(p);if(RANK[t]>RANK[s])s=t;}return s;}
 
-const off=p=>(p.ana&&!p.has)||(p.kid&&isStopped(E[p.kid]));
+const off=p=>((p.ana||p.mo)&&!p.has)||(p.kid&&isStopped(E[p.kid]));
 const fv=(p,dp=p.dp)=>off(p)?'—':nf(p.v,dp);
 const bw=p=>off(p)?0:clamp(p.v,0,100);
 const kilnEqs=()=>KILN_IDS.map(id=>E[id]);
@@ -1435,6 +1447,9 @@ function buildPlant(){
   // 08 클링커 사일로 (3–5호 라인: 2·4·5호 / 6–7호 라인: 6-1~6-6호)
   CS_DEF.forEach(d=>{const g=grp(d.id),r=d.tab==='B'?4.2:3.9,h=d.tab==='B'?10:8;cyl(g,r,h,M.wall,d.x,0,d.z,32);
     const dm=new THREE.Mesh(new THREE.SphereGeometry(r,32,12,0,Math.PI*2,0,Math.PI/2),d.sep?M.steelD:M.accent);dm.position.set(d.x,h,d.z);dm.scale.y=.55;add(dm,g);});
+  // 09 석탄밀 (6·7호 라인) · WHRSG — MMS 설비, 위치는 가상 배치
+  CML_DEF.forEach(d=>{const g=grp(d.id);bld(g,7,8,7,d.x,d.z);cyl(g,1.6,3.2,M.steel,d.x,8,d.z,24,1.1);cyl(g,1.1,9,M.wall,d.x+4.6,0,d.z+1.5,20);cyl(g,1.15,.8,M.accent,d.x+4.6,9,d.z+1.5);});
+  {const g=grp('WHR'),[x,z]=WHR_XZ;box(g,6,15,5,M.wall2,x,0,z);box(g,6.4,.5,5.4,M.accent,x,15,z);bld(g,9,5,6,x+9,z);cyl(g,.5,6,M.steel,x+3.2,9,z,12);}
   // 10 시멘트 밀 (2~7호 C/M)
   CM_DEF.forEach(d=>{const g=grp('CM'+d.n);bld(g,9,9,8,d.x,23);cyl(g,1.5,4,M.wall2,d.x+2.2,9,23);
     const m=new THREE.Mesh(new THREE.CylinderGeometry(1.8,1.8,8,24).rotateZ(Math.PI/2),M.steel);m.position.set(d.x,2.8,31);add(m,g);
@@ -2167,7 +2182,7 @@ function sparkSVG(p){
 const TV={spec:null,item:null,field:null,pre:(()=>{try{return localStorage.getItem('b365-tv-pre')||'30';}catch(e){return '30';}})(),from:'',to:'',res:null,err:'',busy:false,seq:0,last:null};
 const TV_PRE=[['1','1일'],['7','7일'],['30','30일'],['90','90일'],['365','1년'],['all','전체']];
 const addDays=(s,n)=>{const d=dayDate(s);d.setDate(d.getDate()+n);return ymd(d);};
-const tvKind=p=>!p?'sim':p.mms?'mms':(p.src&&QD&&QD.streams&&QD.streams[p.src]&&!p.sok&&!p.yd)?'qms':p.sok?'sok':p.yd?'yd':'sim';
+const tvKind=p=>!p?'sim':(p.mms||p.mo)?'mms':(p.src&&QD&&QD.streams&&QD.streams[p.src]&&!p.sok&&!p.yd)?'qms':p.sok?'sok':p.yd?'yd':'sim';
 const tvQTo=()=>{const t=todayStr();return QD&&QD.to?(QD.to>t?t:QD.to):t;};
 async function tvParamGet(e,k,from,to){
   const p=e.params[k],kind=tvKind(p),lo=dayDate(from).getTime(),hi=dayDate(to).getTime()+864e5,inR=t=>t>=lo&&t<hi;
@@ -2360,7 +2375,7 @@ document.addEventListener('keydown',ev=>{if(ev.key==='Escape'&&!$('#tvModal').hi
 function kvRows(e){
   let g=null;
   return Object.entries(e.params).filter(([k,p])=>!p.chem&&k!==e.bar).map(([k,p])=>{const s=pStatus(p);let h='';if(p.grp&&p.grp!==g){g=p.grp;h=`<div class="kvg">${g}</div>`;}
-    const src=p.ana?(p.has?`QMS ${stamp(p.time)}`:(p.lastTs?`최근 14일 시료 없음 · 마지막 ${stamp(tsDate(p.lastTs))}`:'QMS 시료 없음')):(p.has?(p.sok?`출하속보 ${sokAt()}`:p.yd?`재고현황 ${stamp(p.time)}`:`${p.mms?'MMS 실측':'DCS'} ${stamp(p.time)}`):'');
+    const src=p.ana?(p.has?`QMS ${stamp(p.time)}`:(p.lastTs?`최근 14일 시료 없음 · 마지막 ${stamp(tsDate(p.lastTs))}`:'QMS 시료 없음')):(p.has?(p.sok?`출하속보 ${sokAt()}`:p.yd?`재고현황 ${stamp(p.time)}`:`${p.mms?'MMS 실측':'DCS'} ${stamp(p.time)}`):(p.mo?'MMS 연결 시 표시':''));
     return h+`<div><dt><i class="s-${s}"></i>${p.label}</dt><dd class="num">${fv(p)}<small>${p.unit}</small>${p.lo!=null||p.hi!=null||src?`<span class="lim">${[p.lo!=null||p.hi!=null?limTxt(p):'',src].filter(Boolean).join(' · ')}</span>`:''}</dd></div>`;}).join('');
 }
 function chemBlock(id){
@@ -2394,7 +2409,7 @@ function renderDetail(){
      <div class="dp-act"><button type="button" data-act="fly" aria-label="이 설비로 이동" data-tip="이 설비로 이동">${ic('target')}</button><button type="button" data-act="close" aria-label="닫기">${ic('x')}</button></div></div>
     <div class="dp-st"><span class="badge s-${s}">${s==='ok'?'정상 운전':ST[s]}</span><span>${head}</span></div>
     <div class="barrow"><div class="bl"><span>${e.barLabel}</span><b class="num">${fv(bp,0)}%</b></div><div class="bar"><i class="s-${pStatus(bp)==='ok'?'act':pStatus(bp)}" style="width:${bw(bp)}%"></i></div></div>
-    ${off(pp)||isStopped(e)?`<div class="spark tvhit" data-tv="p:${e.id}:${e.primary}" role="button" tabindex="0" aria-label="${pp.label} 기간 그래프 열기"><div class="sh"><span>${pp.label}</span><b>${isStopped(e)?'가동 중단':'최근 시료 없음'}</b></div></div>`:`<div class="spark tvhit" data-tv="p:${e.id}:${e.primary}" role="button" tabindex="0" aria-label="${pp.label} 기간 그래프 열기"><div class="sh"><span>${pp.label} · ${pp.has?(pp.sok?`출하속보 일별 ${new Set(pp.times.map(t=>+t)).size}일 · 24시 기준`:pp.yd?`재고현황 품위 · ${stamp(pp.time)}`:`${pp.mms?'MMS 실측':'QMS'} 최근 ${pp.hist.length}개 · ${stamp(pp.time)}`):'최근 2분 (가상)'}</span><b class="num">${nf(pp.v,pp.dp)} ${pp.unit}</b></div>${sparkSVG(pp)}</div>`}
+    ${off(pp)||isStopped(e)?`<div class="spark tvhit" data-tv="p:${e.id}:${e.primary}" role="button" tabindex="0" aria-label="${pp.label} 기간 그래프 열기"><div class="sh"><span>${pp.label}</span><b>${isStopped(e)?'가동 중단':pp.mo?'MMS 연결 시 표시':'최근 시료 없음'}</b></div></div>`:`<div class="spark tvhit" data-tv="p:${e.id}:${e.primary}" role="button" tabindex="0" aria-label="${pp.label} 기간 그래프 열기"><div class="sh"><span>${pp.label} · ${pp.has?(pp.sok?`출하속보 일별 ${new Set(pp.times.map(t=>+t)).size}일 · 24시 기준`:pp.yd?`재고현황 품위 · ${stamp(pp.time)}`:`${pp.mms?'MMS 실측':'QMS'} 최근 ${pp.hist.length}개 · ${stamp(pp.time)}`):'최근 2분 (가상)'}</span><b class="num">${nf(pp.v,pp.dp)} ${pp.unit}</b></div>${sparkSVG(pp)}</div>`}
     <dl class="kv">${kvRows(e)}</dl>
     ${routeBlock(e)}${supplyBlock(e)}${yardBlock(e)}${portBlock(e)}
     ${e.kiln?chemBlock(e.id):''}
@@ -3252,10 +3267,10 @@ function tick(){
   if(PER.follow&&PER.g!=='r'&&!perIsNow()){PER.a=todayStr();renderPbar();}   // 자정·월말·연말이 지나면 현재 기간으로
   if(MODE==='sim'){
     evTimer+=2;
-    if(evTimer>=32){evTimer=0;const cand=allParams().filter(x=>x.p.ev&&!x.p.ana&&!x.p.has&&!(x.p.kid&&isStopped(E[x.p.kid])));const c=cand[Math.floor(Math.random()*cand.length)];const p=c.p;
+    if(evTimer>=32){evTimer=0;const cand=allParams().filter(x=>x.p.ev&&!x.p.ana&&!x.p.mo&&!x.p.has&&!(x.p.kid&&isStopped(E[x.p.kid])));const c=cand[Math.floor(Math.random()*cand.length)];const p=c.p;
       const span=p.lo!=null&&p.hi!=null?p.hi-p.lo:Math.abs(p.hi)*.1;p.target=p.hi-span*.04+Math.random()*span*.12;setTimeout(()=>{p.target=p.base;},16000+Math.random()*8000);}
     allParams().forEach(({e,k,p})=>{
-      if(p.counter||p.derived||p.ana||p.has||(p.kid&&isStopped(E[p.kid])))return;
+      if(p.counter||p.derived||p.ana||p.mo||p.has||(p.kid&&isStopped(E[p.kid])))return;
       p.v+=(p.target-p.v)*.14+gauss()*p.noise;
       if(p.min!=null)p.v=Math.max(p.min,p.v);if(p.max!=null)p.v=Math.min(p.max,p.v);
     });
@@ -3263,7 +3278,7 @@ function tick(){
     E.DSP.params.wait.v=TRUCKS.filter(t=>t.kind==='bct'&&t.respawn<=0&&(t.state==='진입'||t.state==='계량')).length;
     const lab=E.LAB.params;if(Math.random()<.15){lab.queue.v=clamp(lab.queue.v+(Math.random()<.5?-1:1),2,7);}lab.done.v=Math.min(100,lab.done.v+.05);
     SAMPLES.forEach(x=>{if(x.st==='분석중'||x.st==='채취'||x.st==='양생중'){x.prog=Math.min(x.st==='양생중'?99:100,x.prog+(x.st==='양생중'?.02:.8));if(x.prog>=100){x.st='완료';toast(`${x.id} 분석 완료 · ${x.what}`,'ok');}if(x.st==='채취'&&x.prog>30)x.st='분석중';}});
-    allParams().forEach(({e,k,p})=>{if(p.ana||p.has)return;p.hist.push(p.v);if(p.hist.length>90)p.hist.shift();
+    allParams().forEach(({e,k,p})=>{if(p.ana||p.mo||p.has)return;p.hist.push(p.v);if(p.hist.length>90)p.hist.shift();
       const st=pStatus(p);if(RANK[st]>RANK[p.prev]){const now=Date.now();   // 같은 항목·같은(이하) 단계는 10분 안에 다시 알리지 않음 — 경계 근처에서 오르내릴 때 반복 알림 방지
         if(!(p.tt&&now-p.tt<600000&&RANK[p.ts]>=RANK[st])){pushAlarm(e,k,p,st);toast(`${e.name} ${p.label} ${nf(p.v,p.dp)}${p.unit} · ${ST[st]}`,st);p.tt=now;p.ts=st;}}p.prev=st;});
   }

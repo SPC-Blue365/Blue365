@@ -580,11 +580,28 @@ def mms_extract(j, tags: list) -> dict:
 
 
 def mms_calc_fn(txt: str):
-    """매칭표 ‘계산’ 칸 → 여러 태그 값을 하나로"""
+    """매칭표 ‘계산’ 칸 → 여러 태그 값을 하나로.
+    합계·평균·높은 값·낮은 값·×숫자·mbar→mmAq, ‘원단위’ = 첫 태그 ÷ 나머지 합 (예: 전력 kW ÷ 투입 t/h),
+    ‘범위 a~b’ = 계산 결과가 범위 밖이면 버림 (단위·태그가 예상과 다를 때 엉뚱한 값을 보이지 않게)"""
     t = str(txt or "")
+    rg = re.search(r"범위\s*(-?[\d.]+)\s*~\s*(-?[\d.]+)", t)
+    lo, hi = (float(rg.group(1)), float(rg.group(2))) if rg else (None, None)
+    f0 = _mms_calc_core(re.sub(r"범위\s*-?[\d.]+\s*~\s*-?[\d.]+", "", t))
+    if lo is None:
+        return f0
+
+    def fr(v):
+        x = f0(v)
+        return x if x is not None and lo <= x <= hi else None
+    return fr
+
+
+def _mms_calc_core(t: str):
     m = re.search(r"[×x\*]\s*([\d.]+)", t)
     k = float(m.group(1)) if m else (10.197 if re.search(r"mbar\s*→\s*mmAq", t, re.I) else 1.0)
-    if "합계" in t or "sum" in t.lower():
+    if "원단위" in t:
+        def f(v): return v[0] / sum(v[1:]) if len(v) > 1 and sum(v[1:]) > 0 else None
+    elif "합계" in t or "sum" in t.lower():
         f = sum
     elif "평균" in t or "avg" in t.lower():
         def f(v): return sum(v) / len(v)
@@ -594,7 +611,10 @@ def mms_calc_fn(txt: str):
         f = min
     else:
         def f(v): return v[0]
-    return lambda v: f(v) * k
+    def g(v):
+        x = f(v)
+        return None if x is None else x * k
+    return g
 
 
 def mms_map_load(path: Path) -> list:
@@ -641,8 +661,9 @@ def mms_once(cl: MMSClient, items: list, fmt: str) -> dict:
     out, n = {}, 0
     for eid, key, ts, fn, _ in items:
         got = [vals[t] for t in ts if t in vals]
-        if len(got) == len(ts):
-            out.setdefault(eid, {})[key] = round(fn(got), 4)
+        x = fn(got) if len(got) == len(ts) else None
+        if x is not None:
+            out.setdefault(eid, {})[key] = round(x, 4)
             n += 1
     return {"vals": out, "tags": len(tags), "got": len(vals), "items": n}
 
@@ -864,6 +885,210 @@ def mms_setup() -> None:
     print(f"  ✓ 로그인 성공 · 저장: {mms_cfg_path()}")
     print("    비밀번호 보호: " + ("Windows 암호화 (이 PC·이 Windows 사용자만 풀 수 있음)" if prot == "dpapi" else "암호화 안 됨 — 이 폴더 접근 권한을 제한하세요"))
     print("다음: MMS시험.bat (python server.py --mms-test) 로 값이 오는지 확인하세요.")
+
+
+# ── MMS 태그 추출 (MMS를 건드리지 않음): 크롬이 스스로 기록한 HAR, 또는 F12에서 복사한 요청·응답 글자를 이 PC에서 읽음 ──
+#   화면 이름 = 파일 이름. 요청 머리글(Token)·쿠키는 읽지 않고, login/user/auth/token 주소는 건너뜀. 결과 CSV에는 화면·태그·값·설명만.
+MMS_SKIP_URL = re.compile(r"login|logout|passw|pwd|auth|token|captcha|/user/", re.I)
+MMS_SKIP_KEY = re.compile(r"pwd|pass|token|secret|cookie|session", re.I)
+MMS_LABEL_KEY = re.compile(r"^(name|label|desc|description|title|unit|units|unitname|remark|comment|tagdesc|cname|alias|displayname)$", re.I)
+MMS_TAG_RX = re.compile(r"[A-Za-z][A-Za-z0-9_#]*(?:\.(?:\[[^\]\n\"]{1,60}\]|[^.\s\"'\\,;:/<>{}\[\]()=?&@]+)){2,}")
+
+
+def mms_is_tag(x, loose: bool = False) -> bool:
+    """MMS(OPC) 태그처럼 보이는 글자: NO6_DCS.L1.L1GROC_25.L1T01_IO_FilteredSignal_Value 같은 꼴"""
+    if not isinstance(x, str) or not 6 <= len(x) <= 300 or x.count(".") < 2 or "_" not in x:
+        return False
+    if not re.match(r"[A-Za-z][A-Za-z0-9_#]*\.", x) or re.search(r"[/\\:@?=,;\"'<>{}]", x):
+        return False
+    rest = re.sub(r"\[[^\]]*\]", "", x)
+    return not re.search(r"\s", rest) or (loose and "[" in x and x == x.strip())
+
+
+def mms_tags_in(x, depth: int = 0) -> list:
+    """요청 내용(JSON·폼·글자)에서 태그 이름 모으기"""
+    out = []
+    if depth > 8 or x is None:
+        return out
+    if isinstance(x, str):
+        s = x.strip()
+        if mms_is_tag(s, True):
+            return [s]
+        if s[:1] in "[{":
+            try:
+                return mms_tags_in(json.loads(s), depth + 1)
+            except ValueError:
+                pass
+        if "=" in s and "&" in s or s.count("=") == 1:
+            for k, vs in parse_qs(s).items():
+                if not MMS_SKIP_KEY.search(k):
+                    for v in vs:
+                        out += mms_tags_in(v, depth + 1)
+            if out:
+                return out
+        return [m.group(0) for m in MMS_TAG_RX.finditer(s) if mms_is_tag(m.group(0))]
+    if isinstance(x, list):
+        for v in x:
+            out += mms_tags_in(v, depth + 1)
+    elif isinstance(x, dict):
+        for k, v in x.items():
+            if not MMS_SKIP_KEY.search(str(k)):
+                out += mms_tags_in(v, depth + 1)
+    return out
+
+
+def mms_desc_in(j) -> dict:
+    """응답 JSON에서 태그 옆의 설명·단위 글자 ({tagName: 태그, desc: …} 꼴)"""
+    out = {}
+
+    def walk(x, d=0):
+        if d > 9:
+            return
+        if isinstance(x, list):
+            for v in x:
+                walk(v, d + 1)
+        elif isinstance(x, dict):
+            ent = [(k, v) for k, v in x.items() if not MMS_SKIP_KEY.search(str(k))]
+            tk = next((v for _, v in ent if mms_is_tag(v, True)), None)
+            if tk:
+                ds = [f"{k}={v.strip()}" for k, v in ent if v != tk and MMS_LABEL_KEY.match(str(k)) and isinstance(v, str) and v.strip() and len(v) <= 80 and not mms_is_tag(v)]
+                if ds and tk not in out:
+                    out[tk] = " · ".join(ds)
+            for k, v in ent:
+                if mms_is_tag(k, True) and isinstance(v, dict):
+                    ds = [f"{q}={s.strip()}" for q, s in v.items() if MMS_LABEL_KEY.match(str(q)) and isinstance(s, str) and s.strip() and len(s) <= 80]
+                    if ds and k not in out:
+                        out[k] = " · ".join(ds)
+                if isinstance(v, (dict, list)):
+                    walk(v, d + 1)
+    walk(j)
+    return out
+
+
+def mms_har_read(path: Path) -> list:
+    """HAR 또는 글자 파일 → [(요청 주소, 요청 태그, 응답 JSON 또는 None)]"""
+    raw = path.read_bytes()
+    txt = raw.decode("utf-8-sig", errors="replace")
+    pairs = []
+    try:
+        j = json.loads(txt)
+    except ValueError:
+        j = None
+    ents = (j.get("log") or {}).get("entries") if isinstance(j, dict) and isinstance(j.get("log"), dict) else None
+    if isinstance(ents, list):                       # HAR: 머리글·쿠키는 보지 않음
+        for e in ents:
+            rq, rs = e.get("request") or {}, e.get("response") or {}
+            url = str(rq.get("url") or "")
+            if MMS_SKIP_URL.search(url):
+                continue
+            pd = rq.get("postData") or {}
+            body = pd.get("text")
+            if body is None and pd.get("params"):
+                body = {str(x.get("name")): x.get("value") for x in pd["params"] if isinstance(x, dict)}
+            ct = rs.get("content") or {}
+            rtxt = ct.get("text") or ""
+            if ct.get("encoding") == "base64":
+                try:
+                    rtxt = base64.b64decode(rtxt).decode("utf-8", errors="replace")
+                except ValueError:
+                    rtxt = ""
+            try:
+                rj = json.loads(rtxt) if rtxt.strip()[:1] in "[{" else None
+            except ValueError:
+                rj = None
+            tags = mms_tags_in(body)
+            if tags or (rj is not None and mms_tags_in(rj)):
+                pairs.append((urlparse(url).path, tags, rj))
+    else:                                            # 복사한 글자: Payload(요청)·Response(응답)를 이어 붙인 것 — JSON 덩어리마다 읽음
+        blobs, dec, i = [], json.JSONDecoder(), 0
+        while i < len(txt):
+            k = min([x for x in (txt.find("{", i), txt.find("[", i)) if x >= 0] or [-1])
+            if k < 0:
+                break
+            try:
+                o, e = dec.raw_decode(txt, k)
+                blobs.append(o)
+                i = e
+            except ValueError:
+                i = k + 1
+        tags = list(dict.fromkeys(t for o in blobs for t in mms_tags_in(o))) or sorted(set(mms_tags_in(txt)))
+        if not blobs:
+            pairs.append(("(복사한 글자)", tags, None))
+        for o in blobs or []:
+            pairs.append(("(복사한 글자)", tags, o))
+    return pairs
+
+
+def mms_har(folder: Path, out_dir: Path = None) -> Path:
+    """폴더의 *.har · *.txt · *.json (파일 이름 = 화면 이름) → MMS_screen_tags_날짜.csv"""
+    files = sorted(p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in (".har", ".txt", ".json"))
+    if not files:
+        raise MMSError(f"{folder} 에 .har · .txt · .json 파일이 없습니다")
+    T = {}
+    for f in files:
+        scr = f.stem
+        try:
+            pairs = mms_har_read(f)
+        except OSError as e:
+            print(f"  ✗ {f.name}: 읽지 못함 ({e})")
+            continue
+        nt = set()
+        for api, tags, rj in pairs:
+            asked = list(dict.fromkeys(tags + (mms_tags_in(rj) if rj is not None and not tags else [])))
+            vals = mms_extract(rj, asked) if rj is not None and asked else {}
+            if rj is not None and len(asked) > 1:       # 응답이 값만 차례로 오는 꼴 ([1.2, 3.4, …])
+                arr = rj.get("data") if isinstance(rj, dict) else rj
+                if isinstance(arr, list) and len(arr) == len(asked) and all(_mnum(v) is not None for v in arr):
+                    for t, v in zip(asked, arr):
+                        vals.setdefault(t, _mnum(v))
+            desc = mms_desc_in(rj) if rj is not None else {}
+            for t in asked:
+                r = T.setdefault(t, {"scr": {}, "n": 0, "v": None, "lo": None, "hi": None, "desc": "", "api": api})
+                r["scr"][scr] = 1
+                nt.add(t)
+                if t in vals:
+                    v = vals[t]
+                    r["n"] += 1
+                    r["v"] = v
+                    r["lo"] = v if r["lo"] is None else min(r["lo"], v)
+                    r["hi"] = v if r["hi"] is None else max(r["hi"], v)
+                if desc.get(t) and not r["desc"]:
+                    r["desc"] = desc[t]
+        print(f"  {f.name}: 태그 {len(nt)}개")
+    import csv
+    stamp = dt.datetime.now().strftime("%Y%m%d_%H%M")
+    out = (out_dir or folder) / f"MMS_screen_tags_{stamp}.csv"
+    with open(out, "w", encoding="utf-8-sig", newline="") as fp:
+        w = csv.writer(fp)
+        w.writerow(["화면(메뉴)", "태그", "최근 값", "최소", "최대", "받은 횟수", "설명(MMS)", "화면 글자", "요청 주소", "처음 본 시각", "마지막 시각", "같은 태그가 나온 화면 수"])
+        rows = [[s, t, r["v"], r["lo"], r["hi"], r["n"], r["desc"], "", r["api"], "", "", len(r["scr"])] for t, r in T.items() for s in r["scr"]]
+        for row in sorted(rows, key=lambda x: (x[0], x[1])):
+            w.writerow(["" if v is None else v for v in row])
+    print(f"  → 태그 {len(T)}개 (값 받은 태그 {sum(1 for r in T.values() if r['n'])}개) · {out}")
+    return out
+
+
+def mms_har_cli(folder: Path) -> None:
+    print(f"MMS 태그 추출 (MMS에 접속하지 않음) · 폴더 {folder}")
+    folder.mkdir(exist_ok=True)
+    try:
+        out = mms_har(folder)
+    except MMSError as e:
+        sys.exit(f"  ✗ {e}\n  사용법은 README ‘MMS 태그 추출’ — 화면마다 HAR 또는 복사한 글자를 화면 이름으로 저장해 이 폴더에 넣으세요.")
+    hars = [p for p in folder.iterdir() if p.suffix.lower() == ".har"]
+    if hars:
+        print(f"\n  ※ HAR 파일 {len(hars)}개에는 MMS 로그인 정보(Token·쿠키)가 들어 있습니다. 결과 CSV에는 없습니다.")
+        try:
+            a = input("    HAR 파일을 지금 지울까요? (Y/n) ").strip().lower()
+        except EOFError:
+            a = "n"
+        if a in ("", "y", "yes", "ㅛ"):
+            for p in hars:
+                p.unlink()
+            print("    지웠습니다.")
+        else:
+            print("    직접 지워 주세요 (공유 폴더·메일로 보내지 마세요).")
+    print(f"\n  결과 파일: {out.name} — 이 파일을 Blue365 담당(Claude 대화)에 보내 주세요.")
 
 
 def mms_test(map_path: Path) -> None:
@@ -2474,6 +2699,7 @@ def main() -> None:
     ap.add_argument("--mms-map", default=str(ROOT / MMS_MAP_NAME), help=f"매칭표 엑셀 (기본: 서버 폴더의 {MMS_MAP_NAME})")
     ap.add_argument("--mms-setup", action="store_true", help="MMS 주소·아이디·비밀번호 저장 (로그인 시험 후 저장)")
     ap.add_argument("--mms-test", action="store_true", help="MMS 로그인·값 요청 형식 시험 (서버는 켜지 않음)")
+    ap.add_argument("--mms-har", nargs="?", const=str(ROOT / "MMS태그추출"), default=None, help="HAR·복사한 글자에서 MMS 태그 추출 → CSV (MMS에 접속하지 않음, 기본 폴더: MMS태그추출)")
     ap.add_argument("--weather-setup", action="store_true", help="날씨: 기상청(공공데이터포털) 인증키 저장 — 없으면 Open-Meteo(시범)")
     a = ap.parse_args()
 
@@ -2486,6 +2712,8 @@ def main() -> None:
         return mms_setup()
     if a.mms_test:
         return mms_test(Path(a.mms_map))
+    if a.mms_har:
+        return mms_har_cli(Path(a.mms_har))
     if a.weather_setup:
         return wx_setup()
     SESS_FILE = STORE.dir / "sessions.json"
