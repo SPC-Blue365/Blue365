@@ -1019,18 +1019,22 @@ def mms_har_read(path: Path) -> list:
     return pairs
 
 
-def mms_har(folder: Path, out_dir: Path = None) -> Path:
-    """폴더의 *.har · *.txt · *.json (파일 이름 = 화면 이름) → MMS_screen_tags_날짜.csv"""
-    files = sorted(p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in (".har", ".txt", ".json"))
+MMS_TAG_EXT = (".har", ".txt", ".json")
+
+
+def mms_har_scan(folder: Path, say=print) -> tuple:
+    """폴더의 *.har · *.txt · *.json (파일 이름 = 화면 이름) → ({태그: 정보}, [(파일, 태그 수 또는 오류)])"""
+    files = sorted(p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in MMS_TAG_EXT)
     if not files:
         raise MMSError(f"{folder} 에 .har · .txt · .json 파일이 없습니다")
-    T = {}
+    T, per = {}, []
     for f in files:
         scr = f.stem
         try:
             pairs = mms_har_read(f)
         except OSError as e:
-            print(f"  ✗ {f.name}: 읽지 못함 ({e})")
+            say(f"  ✗ {f.name}: 읽지 못함 ({e})")
+            per.append((f.name, f"읽지 못함 ({e})"))
             continue
         nt = set()
         for api, tags, rj in pairs:
@@ -1054,16 +1058,28 @@ def mms_har(folder: Path, out_dir: Path = None) -> Path:
                     r["hi"] = v if r["hi"] is None else max(r["hi"], v)
                 if desc.get(t) and not r["desc"]:
                     r["desc"] = desc[t]
-        print(f"  {f.name}: 태그 {len(nt)}개")
+        say(f"  {f.name}: 태그 {len(nt)}개")
+        per.append((f.name, len(nt)))
+    return T, per
+
+
+def mms_har_csv(T: dict, out_dir: Path) -> Path:
     import csv
     stamp = dt.datetime.now().strftime("%Y%m%d_%H%M")
-    out = (out_dir or folder) / f"MMS_screen_tags_{stamp}.csv"
+    out = out_dir / f"MMS_screen_tags_{stamp}.csv"
     with open(out, "w", encoding="utf-8-sig", newline="") as fp:
         w = csv.writer(fp)
         w.writerow(["화면(메뉴)", "태그", "최근 값", "최소", "최대", "받은 횟수", "설명(MMS)", "화면 글자", "요청 주소", "처음 본 시각", "마지막 시각", "같은 태그가 나온 화면 수"])
         rows = [[s, t, r["v"], r["lo"], r["hi"], r["n"], r["desc"], "", r["api"], "", "", len(r["scr"])] for t, r in T.items() for s in r["scr"]]
         for row in sorted(rows, key=lambda x: (x[0], x[1])):
             w.writerow(["" if v is None else v for v in row])
+    return out
+
+
+def mms_har(folder: Path, out_dir: Path = None) -> Path:
+    """폴더 → MMS_screen_tags_날짜.csv"""
+    T, _ = mms_har_scan(folder)
+    out = mms_har_csv(T, out_dir or folder)
     print(f"  → 태그 {len(T)}개 (값 받은 태그 {sum(1 for r in T.values() if r['n'])}개) · {out}")
     return out
 
@@ -1089,6 +1105,138 @@ def mms_har_cli(folder: Path) -> None:
         else:
             print("    직접 지워 주세요 (공유 폴더·메일로 보내지 마세요).")
     print(f"\n  결과 파일: {out.name} — 이 파일을 Blue365 담당(Claude 대화)에 보내 주세요.")
+
+
+# ---- 앱 ‘MMS 태그 추출’ (관리자): 붙여넣은 글자·HAR을 폴더에 두고 → 읽기 → 매칭표 점검·7호 후보
+MMS_PATHS = {"map": ROOT / MMS_MAP_NAME, "har": ROOT / "MMS태그추출"}
+MMSTAG = {"last": None}
+MMSTAG_LOCK = threading.Lock()
+MMS_EQ_PAIR = re.compile(r"^(K|PH|RM|CML|RS)([67])(\d?)$")
+
+
+def mms_map_rows(path: Path) -> list:
+    """매칭표의 모든 줄 (상태 무관) → [{eq, name, key, label, unit, status, tags, calc}]"""
+    sheets = read_xlsx(path.read_bytes())
+    rows = sheets.get("매칭표") or next(iter(sheets.values()), [])
+    hi = next((i for i, r in enumerate(rows[:20]) if r and "설비 ID" in [str(x or "").strip() for x in r]), None)
+    if hi is None:
+        raise MMSError(f"{path.name}: ‘설비 ID’ 머리글을 찾지 못했습니다")
+    H = {str(x or "").strip(): j for j, x in enumerate(rows[hi])}
+    out = []
+    for r in rows[hi + 1:]:
+        g = lambda k: str(r[H[k]]).strip() if k in H and H[k] < len(r) and r[H[k]] is not None else ""
+        if not (g("설비 ID") and g("항목 키")):
+            continue
+        out.append({"eq": g("설비 ID"), "name": g("Blue365 설비"), "key": g("항목 키"), "label": g("Blue365 항목"), "unit": g("단위"),
+                    "status": g("상태"), "calc": g("계산"), "tags": [t.strip() for t in re.split(r"[\n;]+", g("MMS 태그")) if t.strip()]})
+    return out
+
+
+def mms_mirror_seg(seg: str, to7: bool) -> str:
+    """6호 ↔ 7호 이름 규칙: L1·K1·E1·G1·H1·M1 ↔ L2·K2·…, 석탄밀 S2(#5) ↔ S1(#4), CM5 ↔ CM4"""
+    seg = seg.replace("G1H1", "G2H2") if to7 else seg.replace("G2H2", "G1H1")
+    if to7:
+        seg = re.sub(r"(?<![A-Z0-9])([LKEGHM])1(?=[A-Z_.]|$)", r"\g<1>2", seg)
+        seg = re.sub(r"(?<![A-Z0-9])S2(?=[A-Z_.]|$)", "S1", seg)
+        return seg.replace("CM5", "CM4")
+    seg = re.sub(r"(?<![A-Z0-9])([LKEGHM])2(?=[A-Z_.]|$)", r"\g<1>1", seg)
+    seg = re.sub(r"(?<![A-Z0-9])S1(?=[A-Z_.]|$)", "S2", seg)
+    return seg.replace("CM4", "CM5")
+
+
+def mms_mirror_find(tag: str, to7: bool, T: dict) -> str | None:
+    """다른 호기의 같은 계기 태그를 추출 결과에서 찾음 (그룹 번호 GROC_nn 은 달라도 됨)"""
+    p = tag.split(".")
+    if len(p) < 3 or not re.match(r"NO[67]_DCS$", p[0], re.I):
+        return None
+    plant = "NO7_DCS" if to7 else "NO6_DCS"
+    area, last = mms_mirror_seg(p[1], to7), mms_mirror_seg(p[-1], to7)
+    exact = ".".join([plant, area] + [mms_mirror_seg(x, to7) for x in p[2:]])
+    if exact in T:
+        return exact
+    hit = [t for t in T if t.split(".")[0] == plant and len(t.split(".")) == len(p) and t.split(".")[1] == area and t.split(".")[-1] == last]
+    return hit[0] if len(hit) == 1 else None
+
+
+def _mms_val(T, t):
+    r = T.get(t)
+    return None if not r else r["v"]
+
+
+def mms_tag_check(T: dict, rows: list) -> dict:
+    """추출 결과 × 매칭표 → 값 확인(이미 넣은 태그) · 후보(다른 호기 같은 계기)"""
+    found, cand = [], []
+    by = {(r["eq"], r["key"]): r for r in rows}
+    for r in rows:
+        tv = [{"t": t, "v": _mms_val(T, t), "in": t in T} for t in r["tags"]]
+        if any(x["in"] for x in tv):
+            res = None
+            if all(x["v"] is not None for x in tv):
+                try:
+                    res = mms_calc_fn(r["calc"])([x["v"] for x in tv])
+                except Exception:
+                    res = None
+            found.append(dict({k: r[k] for k in ("eq", "name", "key", "label", "unit", "status", "calc")}, tags=tv, res=res))
+            continue
+        if r["status"] not in ("태그 수집 필요", "확인 필요"):
+            continue
+        m = MMS_EQ_PAIR.match(r["eq"])
+        if not m:
+            continue
+        other = m.group(1) + ("7" if m.group(2) == "6" else "6") + m.group(3)
+        src = by.get((other, r["key"]))
+        if not src or not src["tags"] or src["status"] not in ("매칭", "사용", "확인 필요"):
+            continue
+        to7 = m.group(2) == "7"
+        hits = [mms_mirror_find(t, to7, T) for t in src["tags"]]
+        if all(hits):
+            vals = [_mms_val(T, h) for h in hits]
+            res = None
+            if all(v is not None for v in vals):
+                try:
+                    res = mms_calc_fn(src["calc"])(vals)
+                except Exception:
+                    res = None
+            cand.append(dict({k: r[k] for k in ("eq", "name", "key", "label", "unit", "status")}, src=other, srcStatus=src["status"], calc=src["calc"],
+                             tags=[{"t": h, "v": v, "in": True} for h, v in zip(hits, vals)], res=res))
+    return {"found": found, "cand": cand}
+
+
+def mms_tag_files(folder: Path) -> list:
+    if not folder.exists():
+        return []
+    out = []
+    for p in sorted(folder.iterdir(), key=lambda x: x.name):
+        if p.is_file() and (p.suffix.lower() in MMS_TAG_EXT or re.match(r"MMS_screen_tags_\d{8}_\d{4}\.csv$", p.name)):
+            st = p.stat()
+            out.append({"name": p.name, "size": st.st_size, "at": dt.datetime.fromtimestamp(st.st_mtime).isoformat(timespec="seconds"),
+                        "kind": "csv" if p.suffix.lower() == ".csv" else "har" if p.suffix.lower() == ".har" else "txt"})
+    return out
+
+
+def mms_tag_name(name: str) -> str:
+    """붙여넣기 화면 이름 → 안전한 파일 이름 (폴더 밖·숨김 파일 불가)"""
+    n = re.sub(r"[^0-9A-Za-z가-힣 ._()+\-]", "_", str(name or "")).strip(" .")[:80]
+    if not n:
+        raise ValueError("화면 이름을 넣어 주세요 (예: NO6_COAL_MILL_overview)")
+    return n
+
+
+def mms_tag_run() -> dict:
+    """폴더 읽기 → CSV 저장 + 매칭표 점검 (MMS에는 접속하지 않음)"""
+    folder = MMS_PATHS["har"]
+    folder.mkdir(exist_ok=True)
+    T, per = mms_har_scan(folder, say=lambda *_: None)
+    out = mms_har_csv(T, folder)
+    res = {"at": dt.datetime.now().isoformat(timespec="seconds"), "csv": out.name, "tags": len(T), "withVal": sum(1 for r in T.values() if r["n"]),
+           "files": [{"name": n, "tags": c if isinstance(c, int) else None, "err": None if isinstance(c, int) else c} for n, c in per],
+           "map": MMS_PATHS["map"].name, "mapErr": None, "found": [], "cand": []}
+    try:
+        res.update(mms_tag_check(T, mms_map_rows(MMS_PATHS["map"])))
+    except (OSError, MMSError, zipfile.BadZipFile, KeyError) as e:
+        res["mapErr"] = f"매칭표를 읽지 못해 점검은 빠짐 ({str(e)[:120]})"
+    MMSTAG["last"] = res
+    return res
 
 
 def mms_test(map_path: Path) -> None:
@@ -2344,6 +2492,18 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, mmsh_read(g("eq"), g("key"), g("from"), g("to")))
             except ValueError as e:
                 return self._send(400, {"error": str(e) or "날짜 형식은 YYYY-MM-DD 입니다"})
+        if path == "/api/mms/tags":
+            if not self._need("admin"):
+                return
+            return self._send(200, {"folder": MMS_PATHS["har"].name, "files": mms_tag_files(MMS_PATHS["har"]), "last": MMSTAG["last"], "map": MMS_PATHS["map"].name})
+        if path == "/api/mms/tags/csv":
+            if not self._need("admin"):
+                return
+            n = parse_qs(urlparse(self.path).query).get("name", [""])[0]
+            f = MMS_PATHS["har"] / n
+            if not re.match(r"MMS_screen_tags_\d{8}_\d{4}\.csv$", n) or not f.is_file():
+                return self._send(404, {"error": "결과 CSV가 없습니다"})
+            return self._send(200, f.read_bytes(), "text/csv; charset=utf-8", {"Content-Disposition": "attachment; filename=" + n})
         if path == "/api/mms":
             if not self._need("viewer"):
                 return
@@ -2372,7 +2532,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if path == "/api/dataset":
                 return self._upload()
-            body = self._body()
+            body = self._body(8 * 1024 * 1024 if path == "/api/mms/tags" else 64 * 1024)
         except OverflowError:
             return self._send(413, {"error": "보낸 내용이 너무 큽니다"})
         except (ValueError, UnicodeDecodeError) as e:
@@ -2401,7 +2561,55 @@ class Handler(BaseHTTPRequestHandler):
             return self._sokhist(body)
         if path == "/api/yard":
             return self._yard(body)
+        if path == "/api/mms/tags":
+            return self._mmstags(body)
         self._send(404, {"error": "없는 주소입니다"})
+
+    def _mmstags(self, b):
+        """MMS 태그 추출 (관리자): paste = 복사한 글자를 화면 파일로 저장 · run = 폴더 읽기·점검 · delete = 파일 하나 지움 · delhar = HAR 모두 지움.
+        MMS에는 접속하지 않음. HAR에는 로그인 정보가 있어 읽은 뒤 지우기를 권함"""
+        u = self._need("admin")
+        if not u:
+            return
+        act, folder = b.get("action"), MMS_PATHS["har"]
+        with MMSTAG_LOCK:
+            try:
+                folder.mkdir(exist_ok=True)
+                if act == "paste":
+                    name, txt = mms_tag_name(b.get("name")), str(b.get("text") or "")
+                    if not txt.strip():
+                        return self._send(400, {"error": "붙여넣은 글자가 없습니다"})
+                    if not mms_tags_in(txt) and not re.search(r"NO[67]_DCS\.", txt, re.I):
+                        return self._send(400, {"error": "MMS 태그가 보이지 않습니다 — F12 › Network › getOpcTag… 요청의 Payload와 Response를 복사해 붙여넣으세요"})
+                    f = folder / (name + ".txt")
+                    f.write_text(txt, "utf-8")
+                    USERS.log(u["id"], "MMS 태그 글자 저장", f.name, self.ip)
+                    return self._send(200, {"ok": True, "saved": f.name, "files": mms_tag_files(folder)})
+                if act == "run":
+                    res = mms_tag_run()
+                    USERS.log(u["id"], "MMS 태그 추출", f"{len(res['files'])}개 파일 · 태그 {res['tags']}개", self.ip)
+                    return self._send(200, {"ok": True, "last": res, "files": mms_tag_files(folder)})
+                if act == "delete":
+                    n = str(b.get("name") or "")
+                    f = folder / n
+                    if "/" in n or "\\" in n or n.startswith(".") or not f.is_file() or not (f.suffix.lower() in MMS_TAG_EXT or f.suffix.lower() == ".csv"):
+                        return self._send(404, {"error": "없는 파일입니다"})
+                    f.unlink()
+                    USERS.log(u["id"], "MMS 태그 파일 지움", n, self.ip)
+                    return self._send(200, {"ok": True, "files": mms_tag_files(folder)})
+                if act == "delhar":
+                    hs = [p for p in folder.iterdir() if p.is_file() and p.suffix.lower() == ".har"]
+                    for p in hs:
+                        p.unlink()
+                    USERS.log(u["id"], "MMS HAR 지움", f"{len(hs)}개", self.ip)
+                    return self._send(200, {"ok": True, "deleted": len(hs), "files": mms_tag_files(folder)})
+            except ValueError as e:
+                return self._send(400, {"error": str(e)})
+            except MMSError as e:
+                return self._send(400, {"error": str(e)})
+            except OSError as e:
+                return self._send(500, {"error": f"폴더 작업 실패 ({str(e)[:120]})"})
+        return self._send(400, {"error": "알 수 없는 요청"})
 
     def _yard(self, b):
         """원료 야드 재고 직접 입력 (편집 이상, 본인 비밀번호 다시 확인)"""
@@ -2720,6 +2928,7 @@ def main() -> None:
         return mms_setup()
     if a.mms_test:
         return mms_test(Path(a.mms_map))
+    MMS_PATHS["map"] = Path(a.mms_map)
     if a.mms_har:
         return mms_har_cli(Path(a.mms_har))
     if a.weather_setup:

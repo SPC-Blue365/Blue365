@@ -1164,7 +1164,7 @@ const DHP_EQ=()=>({id:'DHP',code:'DH-PORT',name:'동해항',tab:'P',area:'ship',
 const CML_DEF=[{id:'CML6',n:'6',no:'5',k:'K6',x:62,z:-89},{id:'CML7',n:'7',no:'4',k:'K7',x:74,z:-89}]   /* MMS 시험 2026-12-07: 6K 가동 중 #5(NO6_DCS.S2) 68.7 A · #4(NO7_DCS.S1) 0 A → #5 = 6호 라인, #4 = 7호 라인 (태그 목록의 칸과 반대 · DCS 이름과 일치) */,WHR_XZ=[40,-89];
 function cmlEq(d){return {id:d.id,cml:1,code:'CML-'+d.no,n:d.no,name:`#${d.no} 석탄밀 (${d.n}호 라인)`,tab:'B',area:'burn',icon:'gauge',kref:d.k,
   spec:`${d.n}호 킬른 미분탄 · MMS ‘No.${d.n} Line > COAL MILL’ · 값은 MMS 실측만 · 위치는 가상 배치`,bar:'load',barLabel:'부하',primary:'cur',
-  params:{load:MO('부하','%',0,{min:0,max:100}),cur:MO('주모터 전류','A',0),prod:MO('미분탄 생산량','t/h',1),tout:MO('밀 출구 온도','℃',0),...(d.n==='7'?{pet:MO('Pet-coke 투입량','t/h',1)}:{})}};}
+  params:{load:MO('부하','%',0,{min:0,max:100}),cur:MO('주모터 전류','A',0),kw:MO('주모터 전력','kW',0),prod:MO('미분탄 생산량','t/h',1),tout:MO('밀 출구 온도','℃',0),...(d.n==='7'?{pet:MO('Pet-coke 투입량','t/h',1)}:{})}};}
 const WHR_EQ=()=>({id:'WHR',code:'WHRSG',name:'WHRSG (폐열발전)',tab:'B',area:'burn',icon:'flame',spec:'6·7호 킬른 폐열 보일러 · 스팀 터빈 · MMS ‘WHRSG’ · 값은 MMS 실측만 · 위치는 가상 배치',bar:'genp',barLabel:'발전 부하 (정격 대비)',primary:'gen',
   params:{genp:MO('발전 부하 (정격 대비)','%',0,{min:0,max:100}),gen:MO('발전량','kW',0),t6:MO('6호 보일러 입구 온도','℃',0),t7:MO('7호 보일러 입구 온도','℃',0),f6:MO('6호 SH 출구 증기량','t/h',1),f7:MO('7호 SH 출구 증기량','t/h',1)}});
 const EQ=[
@@ -3636,6 +3636,7 @@ function renderDataModal(){
         ${SERVER?`<div class="field"><label for="ydPw">저장 확인 · 본인 비밀번호</label><input id="ydPw" type="password" autocomplete="current-password" maxlength="64"></div>`:''}
         <div class="acts" style="justify-content:flex-start"><button class="btn" type="button" id="ydSave">${SERVER?'저장하고 팀에 공유':'이 화면에 적용'}</button></div>
         <div class="note">빈칸은 앞서 같은 근무조에 넣은 값을 그대로 둡니다. 다음 입력 전까지는 평균 소진 속도(기존 3.5일·신설 2일)로 이어서 추정합니다.</div></details>`;}
+    if(SERVER&&SERVER.me&&SERVER.me.role==='admin')h+=`<details class="yardin" id="mtBox"${MT.open?' open':''}><summary><b>MMS 태그 추출</b> <small>관리자 · MMS에 접속하지 않음 · 화면에서 복사한 글자로 태그·값 확인</small></summary><div id="mtBody" style="margin-top:10px;display:flex;flex-direction:column;gap:10px"></div></details>`;
   }else if(PENDING.kind==='sokbo'){
     const P=PENDING,S=P.S,st=S.stock||{},vs=S.vessels||[],ex=S.expected||[],sea=(S.ship||{})['해송']||{},land=(S.ship||{})['육송']||{};
     const tt=k=>st[k]&&st[k].sum!=null?nf(st[k].sum)+' t':'없음';
@@ -3684,9 +3685,54 @@ function renderDataModal(){
       catch(e){ys.disabled=false;toast(e.message,'warn');}}
     else{const key=y.date+'#'+y.shift,prev=YARDHIST[key]||{},hist=Object.assign({},YARDHIST);hist[key]={...y,yards:Object.assign({},prev.yards,y.yards),sub:sub==null?(prev.sub||{}):y.sub,run:Object.assign({},prev.run,y.run)};
       applyYard(hist,{by:'이 PC',source:'local'});try{localStorage.setItem('b365-yard',JSON.stringify({hist,meta:{by:'이 PC'}}));}catch(e){}toast('원료 야드 재고를 이 화면에 적용했습니다','ok');renderDataModal();}};
+  const mb=$('#mtBox');if(mb){mb.ontoggle=()=>{MT.open=mb.open;if(mb.open&&!MT.loaded)mtLoad();};renderMT();if(mb.open&&!MT.loaded)mtLoad();}
   const cc=$('#dmCancel');if(cc)cc.onclick=()=>{PENDING=null;renderDataModal();};
   const ap=$('#dmApply');if(ap)ap.onclick=applyPending;
   const lo=$('#dmLocal');if(lo)lo.onclick=()=>{const P=PENDING;if(!P||!P.S)return;applySokbo(P.S,{fileName:P.fileName,uploadedBy:'이 화면만 (공유 안 됨)',source:'local'});closeModal();toast(`출하속보 ${P.S.date}를 이 화면에만 적용했습니다 · 서버 업데이트 후 다시 올려 주세요`,'warn',8000);};
+}
+/* ── MMS 태그 추출 (관리자): 붙여넣기 → 서버 폴더(MMS태그추출)에 화면 파일 저장 → 폴더 읽기 → CSV + 매칭표 점검 + 6·7호 후보. MMS에는 접속하지 않음 */
+const MT={open:false,loaded:false,busy:false,files:[],last:null,folder:'MMS태그추출',name:'',text:''};
+async function mtCall(body){const r=await fetch('api/mms/tags',body?{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{cache:'no-store',credentials:'same-origin'});
+  const j=await r.json().catch(()=>({}));if(r.status===401&&j.login){toLogin();throw new Error('로그인이 필요합니다');}if(!r.ok)throw new Error(j.error||('서버 응답 '+r.status));return j;}
+async function mtLoad(){try{const j=await mtCall();Object.assign(MT,{loaded:true,files:j.files||[],last:j.last||MT.last,folder:j.folder||MT.folder});}catch(e){toast(e.message==='Failed to fetch'?'서버에 연결할 수 없습니다':(e.message||'').includes('없는 주소')?'서버가 예전 버전입니다 — server.py를 새 버전으로 바꾸고 다시 켜 주세요':e.message,'warn');}renderMT();}
+async function mtDo(body,okMsg){if(MT.busy)return;MT.busy=true;renderMT();
+  try{const j=await mtCall(body);if(j.files)MT.files=j.files;if(j.last)MT.last=j.last;if(body.action==='paste'){MT.name='';MT.text='';}toast(typeof okMsg==='function'?okMsg(j):okMsg,'ok');}
+  catch(e){toast(e.message==='Failed to fetch'?'서버에 연결할 수 없습니다':e.message,'warn');}
+  MT.busy=false;renderMT();}
+function mtVal(v,unit){return v==null?'<span style="color:var(--fg3)">값 없음</span>':`<b class="num">${nf(v,Math.abs(v)>=100?0:Math.abs(v)>=10?1:2)}</b> ${esc(unit||'')}`;}
+function mtStat(s){return `<span class="badge ${s==='매칭'||s==='사용'?'s-ok':s==='확인 필요'?'s-warn':'s-idle'}">${esc(s||'-')}</span>`;}
+function mtTags(tv){return tv.map(x=>`<div style="font-size:11.5px;color:var(--fg3);white-space:normal;word-break:break-all">${esc(x.t)}${x.in?` = ${x.v==null?'값 없음':esc(String(x.v))}`:' — 이번 파일에 없음'}</div>`).join('');}
+function renderMT(){
+  const b=$('#mtBody');if(!b)return;const L=MT.last,har=MT.files.filter(f=>f.kind==='har').length,src=MT.files.filter(f=>f.kind!=='csv'),csv=MT.files.filter(f=>f.kind==='csv');
+  let h=`<div class="note">${ic('info','')} MMS 화면에서 <b>F12 › Network</b> › <b>getOpcTag…</b> 요청을 누르고 <b>Payload</b>와 <b>Response</b>를 차례로 복사해 아래에 붙여넣으세요. 화면 이름은 메뉴 이름으로 (예: NO7_COAL_MILL_overview). 서버 PC의 <b>${esc(MT.folder)}</b> 폴더에 파일(.txt·.har)을 직접 넣어도 됩니다.</div>
+  <div class="field"><label for="mtName">화면 이름</label><input id="mtName" maxlength="80" placeholder="NO7_COAL_MILL_overview" value="${esc(MT.name)}"></div>
+  <div class="field"><label for="mtText">붙여넣기 (Payload + Response)</label><textarea id="mtText" rows="5" spellcheck="false" style="width:100%;box-sizing:border-box;font:12px/1.4 ui-monospace,Consolas,monospace;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--fg);padding:8px 10px;resize:vertical" placeholder='["NO7_DCS.S1.S1GROC_15.S1I01_IO_FilteredSignal_Value", …]&#10;{ "errorCode": 0, "data": { … } }'>${esc(MT.text)}</textarea></div>
+  <div class="acts" style="justify-content:flex-start;flex-wrap:wrap"><button class="btn ghost" type="button" id="mtSave"${MT.busy?' disabled':''}>붙여넣기 저장</button><button class="btn" type="button" id="mtRun"${MT.busy||!src.length?' disabled':''}>${MT.busy?'처리 중…':`폴더 읽기 · 점검 (${src.length}개 파일)`}</button>${har?`<button class="btn ghost" type="button" id="mtDelHar"${MT.busy?' disabled':''}>HAR ${har}개 지우기</button>`:''}</div>`;
+  if(har)h+=`<div class="msg err">${ic('alert')}<span>HAR 파일에는 MMS 로그인 정보(Token·쿠키)가 들어 있습니다. 폴더 읽기 후 바로 지우세요. 결과 CSV에는 들어가지 않습니다.</span></div>`;
+  if(!MT.loaded)h+=`<div class="note">폴더 목록을 읽는 중…</div>`;
+  else if(src.length)h+=`<div class="tbl"><table class="cftbl"><thead><tr><th>폴더의 화면 파일</th><th>크기</th><th>저장 시각</th><th></th></tr></thead><tbody>${src.map(f=>`<tr><td style="white-space:normal;word-break:break-all">${esc(f.name)}${f.kind==='har'?' <span class="badge s-warn">HAR</span>':''}</td><td class="num">${nf(Math.max(1,f.size/1024),0)} KB</td><td>${esc(f.at.slice(5,16).replace('T',' '))}</td><td><button class="btn ghost" type="button" data-mtdel="${esc(f.name)}" style="height:28px;padding:0 10px">지우기</button></td></tr>`).join('')}</tbody></table></div>`;
+  else h+=`<div class="note">폴더가 비어 있습니다. 위에 붙여넣고 저장하세요.</div>`;
+  if(L){
+    h+=`<div class="sect">마지막 점검 <small>${esc(L.at.slice(5,16).replace('T',' '))} · 파일 ${L.files.length}개 · 태그 ${nf(L.tags)}개 (값 ${nf(L.withVal)}개) · <a class="lnk" href="api/mms/tags/csv?name=${encodeURIComponent(L.csv)}" download>${esc(L.csv)}</a></small></div>`;
+    const fe=L.files.filter(f=>f.err);if(fe.length)h+=fe.map(f=>`<div class="msg err">${ic('alert')}<span>${esc(f.name)}: ${esc(f.err)}</span></div>`).join('');
+    if(L.mapErr)h+=`<div class="msg err">${ic('alert')}<span>${esc(L.mapErr)}</span></div>`;
+    const row=(r,extra)=>`<tr><td style="white-space:normal"><b>${esc(r.name||r.eq)}</b><br><small style="color:var(--fg3)">${esc(r.label)} · ${esc(r.key)}</small></td><td>${mtStat(r.status)}${extra||''}</td><td>${mtVal(r.res,r.unit)}${r.res==null&&r.tags.every(x=>x.v!=null)&&r.calc?`<br><small style="color:var(--warn)">계산 ‘${esc(r.calc)}’ 범위 밖</small>`:''}</td><td style="white-space:normal;min-width:200px">${mtTags(r.tags)}</td></tr>`;
+    h+=`<div class="sect">매칭표에 넣어 둔 태그의 값 <small>${L.found.length}개 항목 · ${esc(L.map)}</small></div>`;
+    h+=L.found.length?`<div class="tbl"><table class="cftbl"><thead><tr><th>설비 · 항목</th><th>상태</th><th>이번 값</th><th>태그</th></tr></thead><tbody>${L.found.map(r=>row(r)).join('')}</tbody></table></div>`:`<div class="note">이번 파일에는 매칭표 태그가 없습니다.</div>`;
+    h+=`<div class="sect">새 후보 <small>다른 호기의 같은 계기 이름 (예: 6호 S2T02 → 7호 S1T02, 그룹 번호는 달라도 찾음)</small></div>`;
+    h+=L.cand.length?`<div class="tbl"><table class="cftbl"><thead><tr><th>설비 · 항목</th><th>지금 상태</th><th>이번 값</th><th>후보 태그</th></tr></thead><tbody>${L.cand.map(r=>row(r,`<br><small style="color:var(--fg3)">${esc(r.src)} 기준 (${esc(r.srcStatus)})</small>`)).join('')}</tbody></table></div>`:`<div class="note">새 후보 없음.</div>`;
+    h+=`<div class="note">${ic('info','')} 점검·후보는 <b>보여 주기만</b> 하고 매칭표를 바꾸지 않습니다. 값이 맞는지 보고 CSV를 Blue365 담당(Claude 대화)에게 보내 주시면 매칭표를 고쳐 드립니다.</div>`;
+  }
+  if(csv.length>1)h+=`<div class="note">지난 결과 CSV ${csv.length}개: ${csv.slice(-5).reverse().map(f=>`<a class="lnk" href="api/mms/tags/csv?name=${encodeURIComponent(f.name)}" download>${esc(f.name.replace('MMS_screen_tags_','').replace('.csv',''))}</a>`).join(' · ')}</div>`;
+  b.innerHTML=h;
+  const nm=$('#mtName'),tx=$('#mtText');nm.oninput=()=>MT.name=nm.value;tx.oninput=()=>MT.text=tx.value;
+  $('#mtSave').onclick=()=>{if(!MT.name.trim()){toast('화면 이름을 넣어 주세요','warn');nm.focus();return;}if(!MT.text.trim()){toast('Payload·Response를 붙여넣어 주세요','warn');tx.focus();return;}
+    if(MT.text.length>8e6){toast('붙여넣은 글자가 너무 깁니다 (8MB까지)','warn');return;}
+    if(MT.files.some(f=>f.name===MT.name.trim()+'.txt')&&!confirm(`‘${MT.name.trim()}.txt’가 이미 있습니다. 덮어쓸까요?`))return;
+    mtDo({action:'paste',name:MT.name.trim(),text:MT.text},j=>`${j.saved} 저장 · ‘폴더 읽기 · 점검’을 누르세요`);};
+  $('#mtRun').onclick=()=>mtDo({action:'run'},j=>`태그 ${nf(j.last.tags)}개 · 매칭표 값 ${j.last.found.length}개 · 새 후보 ${j.last.cand.length}개`);
+  const dh=$('#mtDelHar');if(dh)dh.onclick=()=>{if(confirm('HAR 파일을 모두 지울까요?'))mtDo({action:'delhar'},j=>`HAR ${j.deleted}개를 지웠습니다`);};
+  $$('[data-mtdel]').forEach(x=>x.onclick=()=>{const n=x.dataset.mtdel;if(confirm(`‘${n}’을 지울까요?`))mtDo({action:'delete',name:n},`${n} 지움`);});
 }
 async function applyPending(){
   if(PENDING&&PENDING.kind==='sokbo')return applySokboPending();
