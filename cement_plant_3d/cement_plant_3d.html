@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 </head>
 <body>
-<meta name="b365-build" content="2026-12-07 11:46">
+<meta name="b365-build" content="2026-12-07 12:27">
 <title>Blue365 공정 지도</title>
 <style>
 /* 레이아웃: 왼쪽 세로 메뉴 + 상단 바 + 전체 화면 3D 공정 지도 위에 흰 카드 오버레이 (Blue365 UI) */
@@ -634,7 +634,7 @@ table.ks td.r,table.ks th.r{text-align:right}
     <div id="areaNav" style="max-height:300px"></div>
     <div class="grp" id="kilnGrp"><span>킬른 호기</span><button type="button" id="kilnToggle" aria-label="킬른 호기 접기" aria-expanded="true"><span data-ic="chevD"></span></button></div>
     <div id="kilnNav" style="max-height:300px;display:flex;flex-direction:column;gap:2px;overflow:hidden;transition:max-height .3s var(--ease)"></div>
-    <div class="side-foot"><div class="ver" id="verTxt" title="화면 파일 버전 (만든 시각)">버전 2026-12-07 11:46</div><button class="nav" type="button" id="collapseBtn" aria-label="메뉴 접기"><span data-ic="chevsL"></span><span>메뉴 접기</span></button></div>
+    <div class="side-foot"><div class="ver" id="verTxt" title="화면 파일 버전 (만든 시각)">버전 2026-12-07 12:27</div><button class="nav" type="button" id="collapseBtn" aria-label="메뉴 접기"><span data-ic="chevsL"></span><span>메뉴 접기</span></button></div>
   </aside>
 
   <div class="main">
@@ -1531,10 +1531,15 @@ const RANK={none:-1,stop:-1,ok:0,warn:1,bad:2};
    (킬른은 원료 사일로 재고로 몇 시간밖에 못 버팀 → 킬른이 며칠째 돌면 R/M도 돌고 있는 것. 현장 지적 2026-12-03: 4호 킬른 가동 중인데 4R/M 정지로 보임) */
 const rmKiln=id=>{const m=RM_DEF.find(x=>x.id===id),r=m&&RS_DEF.find(x=>x.id===m.to);return r?r.k:null;};
 const openStop=(id,day)=>(CFG.down||[]).some(x=>x.k===id&&x.kind==='stop'&&!x.to&&!autoTo(x)&&(!x.from||day>=x.from));
-function isStopped(e){if(!e)return false;if(e.kref)return isStopped(E[e.kref]);if(!e.kiln){const l=e.params.load,rm=!!(e.id&&RM_DEF.some(x=>x.id===e.id));
+const mmsV=p=>p&&p.mms&&p.has;
+function isStopped(e){if(!e)return false;const mc=e.params&&e.params.cur;if(e.cml&&mmsV(mc))return mc.v<5;   // 석탄밀: MMS 주모터 전류
+  if(e.kref)return isStopped(E[e.kref]);if(!e.kiln){const l=e.params.load,rm=!!(e.id&&RM_DEF.some(x=>x.id===e.id));
+  if(rm&&mmsV(mc))return mc.v<20;   // 6·7호 R/M: MMS 주모터 전류 20 A 미만 = 정지
   if(rm&&l&&l.has)return l.v<=5;
   if(e.id&&e.id[0]==='R'&&downOn(e.id,todayStr())==='stop'){const k=rm&&rmKiln(e.id);return !(k&&openStop(e.id,todayStr())&&E[k]&&!isStopped(E[k]));}
-  if(!l||e.stop===undefined)return false;if(l.has)return l.v<=5;if(rm){const k=rmKiln(e.id);if(k&&E[k])return isStopped(E[k]);}return !!e.stop;}const f=e.params.feed;if(f.has)return f.v<=1;return !!downOn(e.id,todayStr());}
+  if(!l||e.stop===undefined)return false;if(l.has)return l.v<=5;if(rm){const k=rmKiln(e.id);if(k&&E[k])return isStopped(E[k]);}return !!e.stop;}
+  {const r=e.params.rpm;if(mmsV(r)||mmsV(mc))return !((mmsV(r)&&r.v>0.3)||(mmsV(mc)&&mc.v>50));}   // 킬른: MMS 회전수 0.3 rpm 초과 또는 주모터 전류 50 A 초과면 가동 (현장 시험 2026-12-07: 원료 투입량 태그가 가동 중 0)
+  const f=e.params.feed;if(f.has)return f.v<=1;return !!downOn(e.id,todayStr());}
 function P(label,unit,v,lo,hi,dp,noise,o={}){return Object.assign({label,unit,v,base:v,target:v,lo,hi,dp,noise,hist:[]},o);}
 /* 분석 항목: 값은 QMS 데이터에서만 옵니다 (없으면 '—') */
 const QA=(label,unit,dp,src,fld,o={})=>P(label,unit,0,null,null,dp,0,Object.assign({ana:1,src,fld,spc:1},o));
@@ -1847,10 +1852,10 @@ const DHP_EQ=()=>({id:'DHP',code:'DH-PORT',name:'동해항',tab:'P',area:'ship',
   params:{soon:P('일정 임박도','%',0,null,null,0,0,{derived:1,min:0,max:100}),next:P('다음 입·출항까지','일',0,null,null,0,0,{derived:1}),clk:P('동해 클링커 재고','t',0,null,null,0,0,{derived:1}),cem:P('동해 시멘트 재고','t',0,null,null,0,0,{derived:1})}});
 
 /* MMS에만 있는 설비 (현장 결정 2026-12-07): 6·7호 라인 석탄밀, WHRSG(폐열발전) — 값은 MMS 실측만 (매칭 전에는 '—'), 3D 위치는 가상 배치 (7호 킬른 남쪽 빈터) */
-const CML_DEF=[{id:'CML6',n:'6',no:'4',k:'K6',x:62,z:-89},{id:'CML7',n:'7',no:'5',k:'K7',x:74,z:-89}]   /* MMS 태그 목록: 6K 칸 = #4 Coal Mill, 7K 칸 = #5 Coal Mill (킬른 대응은 목록 칸 기준 · 추정) */,WHR_XZ=[40,-89];
-function cmlEq(d){return {id:d.id,code:'CML-'+d.no,n:d.no,name:`#${d.no} 석탄밀 (${d.n}호 라인)`,tab:'B',area:'burn',icon:'gauge',kref:d.k,
-  spec:`${d.n}호 킬른 미분탄 (추정) · MMS ‘No.${d.n} Line > COAL MILL’ · 값은 MMS 실측만 · 위치는 가상 배치`,bar:'load',barLabel:'부하',primary:'cur',
-  params:{load:MO('부하','%',0,{min:0,max:100}),cur:MO('주모터 전류','A',0),prod:MO('미분탄 생산량','t/h',1),tout:MO('밀 출구 온도','℃',0),...(d.n==='6'?{pet:MO('Pet-coke 투입량','t/h',1)}:{})}};}
+const CML_DEF=[{id:'CML6',n:'6',no:'5',k:'K6',x:62,z:-89},{id:'CML7',n:'7',no:'4',k:'K7',x:74,z:-89}]   /* MMS 시험 2026-12-07: 6K 가동 중 #5(NO6_DCS.S2) 68.7 A · #4(NO7_DCS.S1) 0 A → #5 = 6호 라인, #4 = 7호 라인 (태그 목록의 칸과 반대 · DCS 이름과 일치) */,WHR_XZ=[40,-89];
+function cmlEq(d){return {id:d.id,cml:1,code:'CML-'+d.no,n:d.no,name:`#${d.no} 석탄밀 (${d.n}호 라인)`,tab:'B',area:'burn',icon:'gauge',kref:d.k,
+  spec:`${d.n}호 킬른 미분탄 · MMS ‘No.${d.n} Line > COAL MILL’ · 값은 MMS 실측만 · 위치는 가상 배치`,bar:'load',barLabel:'부하',primary:'cur',
+  params:{load:MO('부하','%',0,{min:0,max:100}),cur:MO('주모터 전류','A',0),prod:MO('미분탄 생산량','t/h',1),tout:MO('밀 출구 온도','℃',0),...(d.n==='7'?{pet:MO('Pet-coke 투입량','t/h',1)}:{})}};}
 const WHR_EQ=()=>({id:'WHR',code:'WHRSG',name:'WHRSG (폐열발전)',tab:'B',area:'burn',icon:'flame',spec:'6·7호 킬른 폐열 보일러 · 스팀 터빈 · MMS ‘WHRSG’ · 값은 MMS 실측만 · 위치는 가상 배치',bar:'genp',barLabel:'발전 부하 (정격 대비)',primary:'gen',
   params:{genp:MO('발전 부하 (정격 대비)','%',0,{min:0,max:100}),gen:MO('발전량','kW',0),t6:MO('6호 보일러 입구 온도','℃',0),t7:MO('7호 보일러 입구 온도','℃',0),f6:MO('6호 SH 출구 증기량','t/h',1),f7:MO('7호 SH 출구 증기량','t/h',1)}});
 const EQ=[
@@ -1863,7 +1868,7 @@ const EQ=[
   params:{done:P('금일 분석 완료율','%',71,null,null,0,0,{min:0,max:100,counter:1}),queue:P('분석 대기 시료','건',4,null,10,0,0,{counter:1}),xrf:P('XRF 표준시료 편차','%',.12,null,.30,2,.01),tat:P('평균 분석 소요','분',18,null,30,0,.4)}}
 ];
 const E=Object.fromEntries(EQ.map(e=>[e.id,e]));
-EQ.forEach(e=>{const k=e.kiln||e.stop!==undefined?e.id:e.kref;if(k)Object.values(e.params).forEach(p=>p.kid=k);});
+EQ.forEach(e=>{const k=e.kiln||e.stop!==undefined||e.cml?e.id:e.kref;if(k)Object.values(e.params).forEach(p=>p.kid=k);});
 const millEqs=()=>CM_DEF.map(d=>E['CM'+d.n]);
 const allParams=()=>EQ.flatMap(e=>Object.entries(e.params).map(([k,p])=>({e,k,p})));
 // 초기 이력(가상): 최근 90포인트
@@ -4283,7 +4288,7 @@ async function handleFiles(list){
 function statHTML(){
   const m=QMETA||{};
   let h=`<div class="stat"><div class="row"><span>지금 분석값</span>${m.source==='embedded'?'<span class="badge s-idle">내장 기본 데이터</span>':SERVER?'<span class="badge s-act">팀 공유 데이터</span>':'<span class="badge s-act">올린 파일 (이 PC)</span>'}</div>`;
-  h+=`<div class="row"><span>화면 버전</span><b class="num">2026-12-07 11:46</b></div>`;
+  h+=`<div class="row"><span>화면 버전</span><b class="num">2026-12-07 12:27</b></div>`;
   h+=`<div class="row"><span>파일</span><b>${esc(m.fileName||'-')}</b></div><div class="row"><span>기간</span><b>${QD&&QD.from?QD.from+' ~ '+QD.to:'-'}</b></div>`;
   {const ids=['K3','K4','K5','K6','K7','RM3','RM4','RM5','RM51','RM6','RM7'].filter(id=>E[id]&&((CFG.down||[]).some(x=>x.k===id)||QAUTO.some(a=>a.k===id)));
    if(ids.length)h+=`<div class="row"><span>가동 판단</span><b style="white-space:normal;text-align:right">${ids.map(id=>`${esc(E[id].name)} ${runWhy(id)}`).join('<br>')}</b></div>`;}
@@ -4476,7 +4481,7 @@ function setupWall(){
   if(start&&!isMobile())setWall(true);
 }
 /* 새 화면 버전 자동 반영: 서버의 화면 파일이 바뀌면 스스로 다시 엽니다 (상황판은 새로고침할 사람이 없으므로) */
-const BUILD='2026-12-07 11:46';
+const BUILD='2026-12-07 12:27';
 function checkPageVersion(s){
   if(!s||!s.page||BUILD.indexOf('B365_BUILD')>=0||s.page===BUILD)return;
   let tried=null;try{tried=sessionStorage.getItem('b365-reload');}catch(e){}

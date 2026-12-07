@@ -1114,9 +1114,17 @@ def mms_test(map_path: Path) -> None:
         mms_cfg_write(c)
         r = mms_once(cl, items, fmt)
         print(f"  ✓ 형식 ‘{fmt}’ 저장 · 태그 {r['tags']}개 중 {r['got']}개 값 받음 · 화면 항목 {r['items']}/{len(items)}개")
-        for eid, kv in list(r["vals"].items())[:12]:
+        for eid, kv in r["vals"].items():
             print("    " + eid + ": " + ", ".join(f"{k}={v:g}" for k, v in kv.items()))
-        miss = sorted(set(tags) - set(cl.values(tags, fmt)))
+        got = cl.values(tags, fmt)
+        bad = [it for it in items if it[1] not in r["vals"].get(it[0], {})]
+        if bad:
+            print(f"  화면에 안 나오는 항목 {len(bad)}개:")
+            for eid, key, ts, fn, calc in bad:
+                raw = [got.get(t) for t in ts]
+                why = "태그 값 없음" if None in raw else f"계산 ‘{calc}’ 범위 밖"
+                print(f"    - {eid} {key}: {why} · 받은 값 {', '.join('—' if v is None else f'{v:g}' for v in raw)}")
+        miss = sorted(set(tags) - set(got))
         if miss:
             print(f"  값이 안 온 태그 {len(miss)}개 (태그 이름 확인):")
             for t in miss[:20]:
