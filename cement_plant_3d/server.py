@@ -1291,6 +1291,54 @@ YARD_DIR_NAME = "Blue365 원료재고"
 YWATCH = {"on": False, "folder": "", "every": 0, "last": None, "ok": None, "err": "", "got": None}
 
 
+def ships_path() -> Path:
+    return STORE.dir / "ships.json"
+
+
+def ships_read() -> dict:
+    """선박 등록부 {선박명(대문자): {imo, mmsi, note, by, at}} — 선박 위치 탭의 ‘위치 보기’ 바로가기용"""
+    try:
+        with SETTINGS_LOCK:
+            d = json.loads(ships_path().read_text("utf-8"))
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def ship_key(name) -> str:
+    return re.sub(r"\s+", " ", str(name or "")).strip().upper()[:60]
+
+
+def ships_put(name, imo, mmsi, en, by: str) -> dict:
+    """한 척 등록·수정 (IMO 7자리·MMSI 9자리 숫자만, 영문 선박명은 검색어용 · 모두 비우면 지움)"""
+    k = ship_key(name)
+    if not k or not re.fullmatch(r"[0-9A-Z가-힣 .\-()/&']+", k):
+        raise ValueError("선박명을 확인해 주세요")
+    imo = re.sub(r"\D", "", str(imo or ""))
+    mmsi = re.sub(r"\D", "", str(mmsi or ""))
+    if imo and len(imo) != 7:
+        raise ValueError("IMO 번호는 숫자 7자리입니다")
+    if mmsi and len(mmsi) != 9:
+        raise ValueError("MMSI는 숫자 9자리입니다")
+    en = re.sub(r"[^A-Z0-9 .\-]", "", str(en or "").upper()).strip()[:40]
+    with SETTINGS_LOCK:
+        try:
+            d = json.loads(ships_path().read_text("utf-8"))
+            d = d if isinstance(d, dict) else {}
+        except (OSError, ValueError):
+            d = {}
+        if not imo and not mmsi and not en:
+            d.pop(k, None)
+        else:
+            d[k] = {"imo": imo, "mmsi": mmsi, "en": en, "by": by[:40], "at": dt.datetime.now().isoformat(timespec="seconds")}
+        if len(d) > 500:
+            raise ValueError("등록 선박이 너무 많습니다 (500척까지)")
+        tmp = ships_path().with_suffix(".tmp")
+        tmp.write_text(json.dumps(d, ensure_ascii=False, indent=1), "utf-8")
+        os.replace(tmp, ships_path())
+    return d
+
+
 def yard_path() -> Path:
     return STORE.dir / "yard.json"
 
@@ -2032,7 +2080,7 @@ def backup_once() -> Path | None:
         return None
     BACKUP_DIR.mkdir(parents=True, exist_ok=True)
     src = STORE.dir
-    names = [n for n in ("users.json", "settings.json", "latest.json", "sokbo.json", "sokbo_hist.json", "yard.json", "yard_hist.json") if (src / n).exists()] + sorted(f.name for f in src.glob("audit*.log"))
+    names = [n for n in ("users.json", "settings.json", "latest.json", "sokbo.json", "sokbo_hist.json", "yard.json", "yard_hist.json", "ships.json") if (src / n).exists()] + sorted(f.name for f in src.glob("audit*.log"))
     if not names:
         return None
     tmp = out.with_suffix(".tmp")
@@ -2478,6 +2526,10 @@ class Handler(BaseHTTPRequestHandler):
                 return
             d, _ = yard_read()
             return self._send(200, dict(d or {"yard": None, "meta": None}, hist=yard_hist_read()))
+        if path == "/api/ships":
+            if not self._need("viewer"):
+                return
+            return self._send(200, {"ships": ships_read()})
         if path == "/api/sokbo":
             if not self._need("viewer"):
                 return
@@ -2563,6 +2615,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._yard(body)
         if path == "/api/mms/tags":
             return self._mmstags(body)
+        if path == "/api/ships":
+            return self._ships(body)
         self._send(404, {"error": "없는 주소입니다"})
 
     def _mmstags(self, b):
@@ -2611,6 +2665,18 @@ class Handler(BaseHTTPRequestHandler):
             except OSError as e:
                 return self._send(500, {"error": f"폴더 작업 실패 ({str(e)[:120]})"})
         return self._send(400, {"error": "알 수 없는 요청"})
+
+    def _ships(self, b):
+        """선박 IMO·MMSI 등록 (편집 이상) → data/ships.json"""
+        u = self._need("editor")
+        if not u:
+            return
+        try:
+            d = ships_put(b.get("name"), b.get("imo"), b.get("mmsi"), b.get("en"), f"{u['dept']} {u['name']}")
+        except ValueError as e:
+            return self._send(400, {"error": str(e)})
+        USERS.log(u["id"], "선박 등록", f"{ship_key(b.get('name'))} IMO {b.get('imo') or '-'} MMSI {b.get('mmsi') or '-'}", self.ip)
+        return self._send(200, {"ok": True, "ships": d})
 
     def _yard(self, b):
         """원료 야드 재고 직접 입력 (편집 이상, 본인 비밀번호 다시 확인)"""

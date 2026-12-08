@@ -67,11 +67,14 @@ a{color:inherit;text-decoration:none}
 .app.collapsed .ver{display:none}
 .app.collapsed{--side:76px}
 .app.collapsed .side .brand div,.app.collapsed .side .nav span,.app.collapsed .side .grp span,.app.collapsed .side .grp button{display:none}
+.app.collapsed .side .nav span[data-ic]{display:inline-flex}   /* 접힌 메뉴에서도 아이콘은 보이게 (글자만 숨김) */
 .app.collapsed .side .nav .nb{position:absolute;top:4px;right:6px;min-width:16px;height:16px;font-size:10px;padding:0 4px}
 .app.collapsed .side .grp{padding:10px 0 4px;justify-content:center}
 .app.collapsed .side .grp::before{content:"";width:24px;height:1px;background:var(--line)}
 .app.collapsed .side .nav{justify-content:center;padding:10px 0}
 .app.collapsed .side-foot .ic{transform:rotate(180deg)}
+.app.collapsed .side #collapseBtn{flex-direction:column;gap:3px;padding:8px 0}   /* 접힌 메뉴에서도 ‘메뉴 열기’ 글자 보이기 (현장 요청 2026-12-08) */
+.app.collapsed .side #collapseBtn #collapseTxt{display:block;font-size:10.5px;line-height:1.2;white-space:nowrap;color:var(--accent);font-weight:600}
 .main{flex:1;min-width:0;display:flex;flex-direction:column}
 .top{height:64px;flex:none;display:flex;align-items:center;gap:12px;padding:0 20px;background:var(--card);border-bottom:1px solid var(--line);position:relative;z-index:30}
 .top .mbrand{display:none;align-items:center;gap:8px;font-weight:700}
@@ -452,6 +455,10 @@ table.ks td.r,table.ks th.r{text-align:right}
 .al .m .tags{display:flex;gap:6px;margin-bottom:6px;flex-wrap:wrap}
 .al .x{display:flex;gap:8px;align-items:center}
 .btn{height:36px;padding:0 14px;border-radius:10px;font-weight:700;font-size:13px;background:var(--accent);color:var(--on-accent);white-space:nowrap}
+a.btn{display:inline-flex;align-items:center;gap:6px;text-decoration:none}
+table.ships td{vertical-align:top}table.ships tr.on td{background:var(--accent-soft)}
+@media (max-width:640px){table.ships thead{display:none}table.ships tr{display:block;border-top:1px solid var(--line);padding:10px 0}table.ships td{display:block;border:0;padding:2px 4px;white-space:normal}table.ships td:first-child{font-size:15px}.shipf input{width:100%}.shipf label{flex:1 1 140px}}
+.shipf label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--fg2)}.shipf input{height:36px;border-radius:10px;border:1px solid var(--line);padding:0 10px;background:var(--card);color:var(--fg);font:inherit;width:150px}
 .btn.ghost{background:var(--preview);color:var(--fg2)}
 .btn:disabled{opacity:.5;cursor:default}
 .filter{display:flex;gap:8px;flex-wrap:wrap}
@@ -620,13 +627,14 @@ table.ks td.r,table.ks th.r{text-align:right}
     <a class="nav" href="#map" data-view="map"><span data-ic="map"></span><span>공정 지도</span></a>
     <a class="nav" href="#alarms" data-view="alarms"><span data-ic="alert"></span><span>알람</span><em class="nb" data-alarm-badge>0</em></a>
     <a class="nav" href="#weather" data-view="weather"><span data-ic="cloud"></span><span>날씨</span></a>
+    <a class="nav" href="#ships" data-view="ships"><span data-ic="anchor"></span><span>선박 위치</span></a>
     <div class="grp"><span>보고</span></div>
     <a class="nav" href="#report" data-view="report"><span data-ic="chart"></span><span>경영진 요약</span></a>
     <div class="grp" id="areaGrp"><span>공정 탭</span><button type="button" id="areaToggle" aria-label="공정 탭 접기" aria-expanded="true"><span data-ic="chevD"></span></button></div>
     <div id="areaNav" style="max-height:300px"></div>
     <div class="grp" id="kilnGrp"><span>킬른 호기</span><button type="button" id="kilnToggle" aria-label="킬른 호기 접기" aria-expanded="true"><span data-ic="chevD"></span></button></div>
     <div id="kilnNav" style="max-height:300px;display:flex;flex-direction:column;gap:2px;overflow:hidden;transition:max-height .3s var(--ease)"></div>
-    <div class="side-foot"><div class="ver" id="verTxt" title="화면 파일 버전 (만든 시각)">버전 __B365_BUILD__</div><button class="nav" type="button" id="collapseBtn" aria-label="메뉴 접기"><span data-ic="chevsL"></span><span>메뉴 접기</span></button></div>
+    <div class="side-foot"><div class="ver" id="verTxt" title="화면 파일 버전 (만든 시각)">버전 __B365_BUILD__</div><button class="nav" type="button" id="collapseBtn" aria-label="메뉴 접기" title="메뉴 접기"><span data-ic="chevsL"></span><span id="collapseTxt">메뉴 접기</span></button></div>
   </aside>
 
   <div class="main">
@@ -708,6 +716,10 @@ table.ks td.r,table.ks th.r{text-align:right}
       <section class="view scroll" id="view-weather" hidden aria-label="날씨">
         <div class="wrap" id="weather"></div>
       </section>
+      <!-- 05 선박 위치 -->
+      <section class="view scroll" id="view-ships" hidden aria-label="선박 위치">
+        <div class="wrap" id="ships"></div>
+      </section>
 
       <!-- 03 알람 -->
       <section class="view scroll" id="view-alarms" hidden aria-label="알람">
@@ -721,6 +733,7 @@ table.ks td.r,table.ks th.r{text-align:right}
     <a href="#report" data-view="report"><span data-ic="chart"></span>경영진 요약</a>
     <a href="#alarms" data-view="alarms"><span data-ic="alert"></span>알람<em class="nb" data-alarm-badge>0</em></a>
     <a href="#weather" data-view="weather"><span data-ic="cloud"></span>날씨</a>
+    <a href="#ships" data-view="ships"><span data-ic="anchor"></span>선박</a>
   </nav>
 </div>
 <div class="modal" id="dataModal" hidden>
@@ -3308,6 +3321,7 @@ function tick(){
   renderAll();
 }
 function renderAll(){
+  if(view==='ships'&&!SHIPV.edit)renderShips();   // 출하속보가 바뀌면 선박 목록도 (번호 입력 중에는 그대로)
   renderKpis($('#kpiMap'),mapKpis());
   renderAreas();renderKilnNav();renderTabs();updateTagClasses();
   if(sel)renderDetail();
@@ -3348,17 +3362,131 @@ function setupTheme(){
   new MutationObserver(syncTheme).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
   syncTheme();
 }
+/* =========================================================
+   선박 위치 (현장 요청 2026-12-08) — 삼척항(시멘트 벌크선 → 유통기지)·동해항(유연탄·Pet-coke 하역, 수출 클링커 선적)
+   실시간 위치는 AIS 공개 사이트에서 확인: IMO/MMSI를 등록하면 그 배 페이지로 바로, 없으면 선박명 검색.
+   (무료 실시간 AIS API는 확인된 것이 없음 — aisstream.io는 2026-12-31 종료 공지 · 해양수산부 공공데이터는 입출항 신고만, 위치 없음)
+   ========================================================= */
+const SHIPV={reg:{},at:0,busy:false,err:'',port:'all',edit:null};
+try{const t=localStorage.getItem('b365-ship-port');if(['all','sc','dh'].includes(t))SHIPV.port=t;}catch(e){}
+const shipKey=n=>String(n||'').replace(/\s+/g,' ').trim().toUpperCase().slice(0,60);
+/* 한글 선박명 → 로마자 (국어의 로마자 표기법 기본 대응만, 자음동화 등은 생략 → 검색어 추정용) */
+function romaKo(s){
+  const I=['g','kk','n','d','tt','r','m','b','pp','s','ss','','j','jj','ch','k','t','p','h'],
+   V=['a','ae','ya','yae','eo','e','yeo','ye','o','wa','wae','oe','yo','u','wo','we','wi','yu','eu','ui','i'],
+   F=['','k','k','k','n','n','n','t','l','k','m','l','l','l','p','l','m','p','p','t','t','ng','t','t','k','t','p','t'];
+  let o='',first=true;
+  for(const ch of String(s||'')){const c=ch.charCodeAt(0)-0xAC00;
+    if(c<0||c>11171){o+=ch;first=/\s/.test(ch);continue;}
+    const i=Math.floor(c/588),v=Math.floor(c%588/28),f=c%28;o+=(first&&i===5?'r':I[i])+V[v]+F[f];first=false;}
+  return o.toUpperCase();
+}
+/* 검색어: 영문 등록명 > 이름이 영문이면 그대로 > 한글은 로마자로 바꾸고 끝의 숫자·‘호’를 뺀 선사 이름 (예: 삼표1호 → SAMPYO) */
+function shipQuery(name,r){
+  if(r&&r.en)return r.en;const n=String(name||'').trim();
+  if(!/[가-힣]/.test(n))return n;
+  const base=n.replace(/\s*(제?\s*\d+\s*호?|호)\s*$/,'').trim()||n;return romaKo(base).replace(/\s+/g,' ').trim();
+}
+function shipLinks(name,r){
+  const id=r&&(r.imo||r.mmsi),q=encodeURIComponent(shipQuery(name,r));
+  return {vf:id?`https://www.vesselfinder.com/vessels/details/${r.imo||r.mmsi}`:`https://www.vesselfinder.com/vessels?name=${q}`,
+          mt:r&&r.mmsi?`https://www.marinetraffic.com/en/ais/details/ships/mmsi:${r.mmsi}`:r&&r.imo?`https://www.marinetraffic.com/en/ais/details/ships/imo:${r.imo}`:`https://www.marinetraffic.com/en/ais/index/search/all/keyword:${q}`,exact:!!id};
+}
+async function pullShips(){
+  if(!SERVER){try{SHIPV.reg=JSON.parse(localStorage.getItem('b365-ships')||'{}')||{};}catch(e){SHIPV.reg={};}SHIPV.src='local';return;}
+  if(SHIPV.loading)return;SHIPV.loading=true;
+  try{const r=await fetch('api/ships',{cache:'no-store',credentials:'same-origin'});if(r.status===401){toLogin();return;}const j=await r.json();if(!r.ok)throw new Error(j.error||('서버 오류 ('+r.status+')'));
+    SHIPV.reg=j.ships||{};SHIPV.err='';SHIPV.at=Date.now();SHIPV.src='server';}catch(e){SHIPV.err=e.message==='Failed to fetch'?'팀 공유 서버에 연결할 수 없습니다':e.message;SHIPV.at=Date.now();}
+  SHIPV.loading=false;if(view==='ships')renderShips();
+}
+async function saveShip(name,d){
+  if(SHIPV.busy)return;SHIPV.busy=true;
+  try{if(SERVER){const r=await fetch('api/ships',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({name},d))});
+      const j=await r.json().catch(()=>({}));if(r.status===401&&j.login){toLogin();return;}if(!r.ok)throw new Error(j.error||('서버 오류 ('+r.status+')'));SHIPV.reg=j.ships||{};}
+    else{const imo=String(d.imo||'').replace(/\D/g,''),mmsi=String(d.mmsi||'').replace(/\D/g,'');
+      if(imo&&imo.length!==7)throw new Error('IMO 번호는 숫자 7자리입니다');if(mmsi&&mmsi.length!==9)throw new Error('MMSI는 숫자 9자리입니다');
+      const k=shipKey(name),en=String(d.en||'').toUpperCase().replace(/[^A-Z0-9 .\-]/g,'').trim().slice(0,40);
+      if(!imo&&!mmsi&&!en)delete SHIPV.reg[k];else SHIPV.reg[k]={imo,mmsi,en,by:'이 PC',at:new Date().toISOString()};
+      try{localStorage.setItem('b365-ships',JSON.stringify(SHIPV.reg));}catch(e){}}
+    SHIPV.edit=null;toast(`${name} 식별번호를 저장했습니다`,'ok');}
+  catch(e){toast(e.message==='Failed to fetch'?'팀 공유 서버에 연결할 수 없습니다':(e.message||'저장하지 못했습니다'),'bad');}
+  finally{SHIPV.busy=false;if(view==='ships')renderShips();}
+}
+/* 출하속보 → 선박 목록 (출항한 배는 ‘운항 중 (추정)’ — 유통기지로 가는 중) */
+function shipRows(now=new Date()){
+  const S=SOK;if(!S)return [];const T=x=>x?new Date(x):null,out=[],seen=new Set();
+  const pv=n=>PORTV.find(o=>o.name===n),dv=n=>DHV.find(o=>o.name===n);
+  const add=o=>{const k=o.port+shipKey(o.name);if(seen.has(k))return;seen.add(k);out.push(o);};
+  S.vessels.filter(v=>v.port==='sc'||v.port==='dh').forEach(v=>{
+    const tt=v.t||{},dep=T(tt['출항']||v.etd),arr=T(tt['접안']),eta=T(v.eta),ld=LOADING_CARGO.test(v.cargo||''),o=v.port==='sc'?pv(v.name):dv(v.name);
+    let st,grp,when,wl;
+    if(dep&&now>=dep){st=v.port==='sc'||ld?'운항 중 (추정)':'출항';grp='sea';when=dep;wl=`출항 ${md(dep)} ${hhmm(dep)} · ${nf((now-dep)/36e5,0)}시간 전`;}
+    else if(o&&o.state==='anch'||(arr?now<arr:eta&&now<eta)){st='입항 예정';grp='due';when=arr||eta||(o&&o.eta);wl=when?`${arr?'접안':'입항'} ${md(when)} ${hhmm(when)}`:'';}
+    else{st=o?o.label:(arr?'접안':'일정 확인');grp='port';when=arr||eta;wl=arr?`접안 ${md(arr)} ${hhmm(arr)}`:eta?`입항 ${md(eta)} ${hhmm(eta)}`:'';}
+    add({port:v.port,name:v.name,cargo:v.cargo,qty:v.qty,berth:v.berth,dest:v.dest||'',note:v.note||'',st,grp,when,wl});});
+  S.expected.filter(x=>x.port==='sc'||x.port==='dh').forEach(x=>{const eta=T(x.eta),o=x.port==='sc'?pv(x.name):dv(x.name),dup=out.find(y=>y.port===x.port&&shipKey(y.name)===shipKey(x.name));
+    if(dup){if(eta&&dup.grp==='sea')dup.wl+=` · 다음 입항 ${md(eta)} ${hhmm(eta)}${x.note?' ('+x.note+')':''}`;return;}   // 출항한 배가 다시 입항 예정 (같은 배)
+    add({port:x.port,name:x.name,cargo:'',qty:null,berth:x.berth,dest:x.note||'',note:'',st:o&&o.state!=='anch'?o.label:'입항 예정',grp:o&&o.state!=='anch'?'port':'due',when:eta,wl:eta?`입항 ${md(eta)} ${hhmm(eta)}`:''});});
+  const G={port:0,sea:1,due:2};
+  return out.sort((a,b)=>G[a.grp]-G[b.grp]||(a.grp==='sea'?(b.when||0)-(a.when||0):(a.when||0)-(b.when||0)));
+}
+function renderShips(){
+  const el=$('#ships');if(!el)return;
+  if(SERVER&&SHIPV.src!=='server'&&!SHIPV.loading&&Date.now()-SHIPV.at>30e3)pullShips();   // 서버 연결이 화면보다 늦게 잡힌 경우
+  const S=SOK,all=shipRows(),rows=all.filter(o=>SHIPV.port==='all'||o.port===SHIPV.port),reg=SHIPV.reg||{},can=canUp();
+  const cnt=g=>all.filter(o=>o.grp===g).length,noId=all.filter(o=>{const r=reg[shipKey(o.name)];return !(r&&(r.imo||r.mmsi));}).length;
+  const pn={sc:'삼척항',dh:'동해항'},stCls=g=>g==='port'?'act':g==='sea'?'ok':'idle';
+  if(!S){el.innerHTML=`<div class="headline"><div><div class="eb">선박 위치</div><h1>출하속보가 있어야<br><em>선박 목록</em>을 만들 수 있습니다.</h1><p>상단 ‘데이터’에서 출하속보(PDF)를 올리면 삼척항·동해항 선박이 이 화면에 나옵니다.</p></div></div>`;return;}
+  const body=rows.length?rows.map(o=>{const k=shipKey(o.name),r=reg[k],L=shipLinks(o.name,r),ed=SHIPV.edit===o.port+k;
+    const idTxt=r&&(r.imo||r.mmsi)?[r.imo?'IMO '+r.imo:'',r.mmsi?'MMSI '+r.mmsi:''].filter(Boolean).join('<br>'):`<span style="color:var(--fg3)">미등록</span>`;
+    return `<tr${ed?' class="on"':''}><td><b>${esc(o.name)}</b>${r&&r.en?`<br><small style="color:var(--fg3)">${esc(r.en)}</small>`:''}</td><td>${pn[o.port]}${o.berth!=null?` <small style="color:var(--fg3)">#${esc(String(o.berth))}</small>`:''}</td>
+     <td>${esc(o.cargo?cargoKo(o.cargo):'—')}${o.qty?` <small class="num" style="color:var(--fg3)">${nf(o.qty)} t</small>`:''}</td>
+     <td><span class="badge s-${stCls(o.grp)}">${esc(o.st)}</span>${o.wl?`<br><small style="color:var(--fg3)">${esc(o.wl)}</small>`:''}</td>
+     <td>${esc(o.dest||'—')}</td><td class="num" style="font-size:12px">${idTxt}</td>
+     <td><div style="display:flex;gap:6px;flex-wrap:wrap"><a class="btn${L.exact?'':' ghost'}" href="${esc(L.vf)}" target="_blank" rel="noopener noreferrer" data-tip="${L.exact?'등록한 번호로 그 배 페이지를 엽니다':'검색어 ‘'+esc(shipQuery(o.name,r))+'’(추정)로 찾습니다'}">${ic('target')}VesselFinder</a>
+       <a class="btn ghost" href="${esc(L.mt)}" target="_blank" rel="noopener noreferrer">MarineTraffic</a>${can?`<button type="button" class="btn ghost" data-shipedit="${esc(o.port+k)}" aria-expanded="${ed}">${r?'수정':'번호 등록'}</button>`:''}</div></td></tr>
+     ${ed?`<tr class="on"><td colspan="7"><form class="shipf" data-shipname="${esc(o.name)}" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
+       <label>IMO (7자리)<input name="imo" inputmode="numeric" maxlength="9" value="${esc(r&&r.imo||'')}" placeholder="예: 9305946"></label>
+       <label>MMSI (9자리)<input name="mmsi" inputmode="numeric" maxlength="11" value="${esc(r&&r.mmsi||'')}" placeholder="예: 440404480"></label>
+       <label>영문 선박명<input name="en" maxlength="40" value="${esc(r&&r.en||'')}" placeholder="${esc(shipQuery(o.name,null))}"></label>
+       <button type="submit" class="btn">저장</button><button type="button" class="btn ghost" data-shipcancel>취소</button>
+       <small style="color:var(--fg3);flex-basis:100%">VesselFinder 검색 결과에서 배를 누르면 주소 끝 숫자가 IMO(7자리) 또는 MMSI(9자리)입니다. 모두 비우고 저장하면 지웁니다.</small></form></td></tr>`:''}`;}).join('')
+   :`<tr><td colspan="7" style="text-align:center;color:var(--fg3);padding:28px 8px">이 항구의 선박이 출하속보에 없습니다</td></tr>`;
+  el.innerHTML=`
+  ${SHIPV.err?`<div class="banner">${ic('info')}선박 등록부<span>${esc(SHIPV.err)}</span></div>`:''}
+  <div class="headline"><div><div class="eb">선박 위치 · 출하속보 ${esc(S.date)} 실적 기준</div>
+   <h1>삼척·동해항 선박 <em>${all.length}척</em>,<br>운항 중 <em>${cnt('sea')}척</em> · 항내 <em>${cnt('port')}척</em> · 입항 예정 <em>${cnt('due')}척</em></h1>
+   <p>실시간 위치는 버튼을 누르면 선박 위치 공개 사이트(AIS)에서 열립니다. 식별번호(IMO·MMSI)를 한 번 등록해 두면 그 배 페이지로 바로 갑니다.</p></div></div>
+  <div class="tvctl" style="margin-bottom:12px"><span class="seg" role="tablist" aria-label="항구">${[['all','전체',all.length],['sc','삼척항',all.filter(o=>o.port==='sc').length],['dh','동해항',all.filter(o=>o.port==='dh').length]].map(([k,t,n])=>`<button type="button" role="tab" aria-selected="${SHIPV.port===k}" class="${SHIPV.port===k?'on':''}" data-shipport="${k}">${t}<em>${n}</em></button>`).join('')}</span>
+   ${noId?`<span class="badge s-warn">번호 미등록 ${noId}척</span>`:'<span class="badge s-ok">모두 번호 등록</span>'}</div>
+  <div class="grid">
+   <article class="card full"><div class="pv" style="justify-content:flex-start"><div class="tbl"><table class="ks ships"><thead><tr><th>선박</th><th>항구·선석</th><th>화물</th><th>상태</th><th>목적지·비고 (속보)</th><th>식별번호</th><th>실시간 위치</th></tr></thead><tbody>${body}</tbody></table></div></div>
+    <div class="meta"><span class="n">01</span><div><b>선박 목록 · 위치 보기</b><small>삼척항은 시멘트 벌크선(유통기지행), 동해항은 유연탄·Pet-coke 하역과 수출 클링커 선적입니다. 출항한 배는 속보 목적지로 운항 중이라고 봅니다(추정). 다음 속보가 오면 목록이 바뀝니다.</small></div></div></article>
+   <article class="card w2"><div class="pv" style="justify-content:flex-start;display:block;font-size:13px;line-height:1.7">
+     <b>처음 한 번 — 배마다 번호 등록</b><br>① 줄의 <b>VesselFinder</b>를 누름 → 검색어(한글 선박명은 로마자로 바꾼 추정 검색어)로 배 목록이 열림<br>② 맞는 배(선종 Cement Carrier 등)를 누름 → 주소 끝 숫자 7자리 = IMO, 9자리 = MMSI<br>③ 이 화면 <b>번호 등록</b>에 넣고 저장 (편집 권한 이상 · 팀 공유 서버에 저장)<br>그 다음부터는 버튼 하나로 그 배의 현재 위치·속력·목적지·도착 예정(ETA)이 열립니다.</div>
+    <div class="meta"><span class="n">02</span><div><b>쓰는 방법</b><small>회사 PC에서 외부 사이트가 막혀 있으면 열리지 않습니다(휴대폰으로는 열림). 위치는 각 사이트의 AIS 수신 자료이며 연안·항내에서 수 분 늦을 수 있습니다.</small></div></div></article>
+   <article class="card"><div class="pv" style="justify-content:flex-start;display:block;font-size:13px;line-height:1.7">
+     <b>앱 안 지도로 자동 표시하려면</b><br>유료 AIS API 계약이 필요합니다(예: VesselFinder·MarineTraffic·Datalastic). 계약하면 서버가 등록된 IMO로 위치를 받아 이 화면 지도에 표시하도록 바꿀 수 있습니다. 무료 실시간 AIS API는 현재 확인되지 않았습니다.</div>
+    <div class="meta"><span class="n">03</span><div><b>다음 단계 (선택)</b><small>해양수산부 공공데이터 ‘선박운항정보’로는 입출항 시각·차항지(다음 항구)를 받을 수 있습니다(위치는 없음, 인증키 필요).</small></div></div></article>
+  </div>
+  <p class="foot">자료: 출하속보(선박명·화물·선석·시각·목적지) + 선박 위치 공개 사이트 링크. 식별번호 등록부는 ${SERVER?'팀 공유 서버(data/ships.json)':'이 PC'}에 저장됩니다.</p>`;
+  $$('#ships [data-shipport]').forEach(b=>b.onclick=()=>{SHIPV.port=b.dataset.shipport;try{localStorage.setItem('b365-ship-port',SHIPV.port);}catch(e){}renderShips();});
+  $$('#ships [data-shipedit]').forEach(b=>b.onclick=()=>{SHIPV.edit=SHIPV.edit===b.dataset.shipedit?null:b.dataset.shipedit;renderShips();const f=$('#ships .shipf input');if(f)f.focus();});
+  $$('#ships [data-shipcancel]').forEach(b=>b.onclick=()=>{SHIPV.edit=null;renderShips();});
+  $$('#ships .shipf').forEach(f=>f.onsubmit=e=>{e.preventDefault();const g=n=>f.elements[n].value.trim();saveShip(f.dataset.shipname,{imo:g('imo'),mmsi:g('mmsi'),en:g('en')});});
+}
 let view='map';
 function setView(v){
-  if(!['map','report','alarms','weather'].includes(v))v='map';view=v;
+  if(!['map','report','alarms','weather','ships'].includes(v))v='map';view=v;
   $$('.view').forEach(s=>s.hidden=s.id!=='view-'+v);
   $$('[data-view]').forEach(a=>a.classList.toggle('on',a.dataset.view===v));
-  if(v==='report')renderReport();if(v==='alarms')renderAlarms();if(v==='weather'){renderWeather();if(Date.now()-WXS.at>10*60e3)pullWeather();}
+  if(v==='report')renderReport();if(v==='alarms')renderAlarms();if(v==='weather'){renderWeather();if(Date.now()-WXS.at>10*60e3)pullWeather();}if(v==='ships'){renderShips();if(Date.now()-SHIPV.at>60e3)pullShips();}
   if(v==='map'){lastT=performance.now();}
 }
 function setupShell(){
   const app=$('#app');try{if(localStorage.getItem('b365-side')==='1')app.classList.add('collapsed');}catch(e){}
-  $('#collapseBtn').onclick=()=>{app.classList.toggle('collapsed');try{localStorage.setItem('b365-side',app.classList.contains('collapsed')?'1':'0');}catch(e){}};
+  const sideLbl=()=>{const c=app.classList.contains('collapsed'),t=c?'메뉴 열기':'메뉴 접기',b=$('#collapseBtn');$('#collapseTxt').textContent=t;b.setAttribute('aria-label',t);b.title=t;b.setAttribute('aria-expanded',c?'false':'true');};sideLbl();
+  $('#collapseBtn').onclick=()=>{app.classList.toggle('collapsed');sideLbl();try{localStorage.setItem('b365-side',app.classList.contains('collapsed')?'1':'0');}catch(e){}};
   $('#kilnToggle').onclick=()=>{const g=$('#kilnGrp');g.classList.toggle('closed');$('#kilnToggle').setAttribute('aria-expanded',!g.classList.contains('closed'));};
   $('#areaToggle').onclick=()=>{const g=$('#areaGrp');g.classList.toggle('closed');$('#areaToggle').setAttribute('aria-expanded',!g.classList.contains('closed'));};
   $$('#listTabs button').forEach(b=>b.onclick=()=>{listTab=b.dataset.tab;$$('#listTabs button').forEach(x=>x.classList.toggle('on',x===b));renderList();});
