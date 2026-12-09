@@ -1309,34 +1309,122 @@ def ship_key(name) -> str:
     return re.sub(r"\s+", " ", str(name or "")).strip().upper()[:60]
 
 
-def ships_put(name, imo, mmsi, en, by: str) -> dict:
-    """한 척 등록·수정 (IMO 7자리·MMSI 9자리 숫자만, 영문 선박명은 검색어용 · 모두 비우면 지움)"""
+SHIP_NUM = {"loa": (1, 500), "beam": (1, 100), "depth": (1, 60), "draft": (0.5, 30), "dwt": (100, 500000),
+            "gt": (100, 300000), "cap": (100, 500000), "built": (1950, 2100), "speed": (1, 30)}
+SHIP_TXT = {"type": 20, "flag": 20, "owner": 30}
+
+
+def ships_put(name, b: dict, by: str) -> dict:
+    """한 척 등록·수정 — IMO 7자리·MMSI 9자리·영문명(검색어)·규격(길이·폭·깊이·흘수 m, DWT·GT·적재 용량 t, 건조 연도, 속력 kn)·선종·선적·선사.
+    폼이 모든 칸을 보내므로 통째로 바꿈. 모두 비우면 지움"""
     k = ship_key(name)
     if not k or not re.fullmatch(r"[0-9A-Z가-힣 .\-()/&']+", k):
         raise ValueError("선박명을 확인해 주세요")
-    imo = re.sub(r"\D", "", str(imo or ""))
-    mmsi = re.sub(r"\D", "", str(mmsi or ""))
+    b = b if isinstance(b, dict) else {}
+    imo = re.sub(r"\D", "", str(b.get("imo") or ""))
+    mmsi = re.sub(r"\D", "", str(b.get("mmsi") or ""))
     if imo and len(imo) != 7:
         raise ValueError("IMO 번호는 숫자 7자리입니다")
     if mmsi and len(mmsi) != 9:
         raise ValueError("MMSI는 숫자 9자리입니다")
-    en = re.sub(r"[^A-Z0-9 .\-]", "", str(en or "").upper()).strip()[:40]
+    rec = {"imo": imo, "mmsi": mmsi, "en": re.sub(r"[^A-Z0-9 .\-]", "", str(b.get("en") or "").upper()).strip()[:40]}
+    for f, n in SHIP_TXT.items():
+        rec[f] = re.sub(r"[<>`\"\\]", "", str(b.get(f) or "")).strip()[:n]
+    names = {"loa": "길이", "beam": "폭", "depth": "깊이", "draft": "흘수", "dwt": "DWT", "gt": "총톤수", "cap": "적재 용량", "built": "건조 연도", "speed": "속력"}
+    for f, (lo, hi) in SHIP_NUM.items():
+        v = str(b.get(f) if b.get(f) is not None else "").replace(",", "").strip()
+        if not v:
+            rec[f] = None
+            continue
+        try:
+            x = float(v)
+        except ValueError:
+            raise ValueError(f"{names[f]} 값을 숫자로 넣어 주세요")
+        if not lo <= x <= hi:
+            raise ValueError(f"{names[f]} 값이 범위({lo}~{hi}) 밖입니다")
+        rec[f] = int(x) if f in ("built", "dwt", "gt", "cap") else round(x, 2)
+    empty = not any(v for v in rec.values())
     with SETTINGS_LOCK:
         try:
             d = json.loads(ships_path().read_text("utf-8"))
             d = d if isinstance(d, dict) else {}
         except (OSError, ValueError):
             d = {}
-        if not imo and not mmsi and not en:
+        if empty:
             d.pop(k, None)
         else:
-            d[k] = {"imo": imo, "mmsi": mmsi, "en": en, "by": by[:40], "at": dt.datetime.now().isoformat(timespec="seconds")}
+            d[k] = dict(rec, by=by[:40], at=dt.datetime.now().isoformat(timespec="seconds"))
         if len(d) > 500:
             raise ValueError("등록 선박이 너무 많습니다 (500척까지)")
         tmp = ships_path().with_suffix(".tmp")
         tmp.write_text(json.dumps(d, ensure_ascii=False, indent=1), "utf-8")
         os.replace(tmp, ships_path())
     return d
+
+
+def voyages_path() -> Path:
+    return STORE.dir / "ship_voyages.json"
+
+
+def voyages_read() -> dict:
+    """선박 항차 기록 {키: {...}} — 출하속보가 올 때마다 선박 줄을 모아 둠 (직전 화물량·평균 선적량·평균 선적 시간용)"""
+    try:
+        with SETTINGS_LOCK:
+            d = json.loads(voyages_path().read_text("utf-8"))
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+ISO_MIN = re.compile(r"\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?")
+
+
+def voyages_put(date: str, vessels) -> int:
+    """속보 한 장의 선박 줄 → 항차 기록. 키 = 항구|선박명|접안일(없으면 입항 예정일·속보일). 같은 항차는 빈 칸 아닌 값으로 덮어씀"""
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(date or "")) or not isinstance(vessels, list):
+        return 0
+    iso = lambda x: str(x)[:16] if x and ISO_MIN.fullmatch(str(x)[:16] if "T" in str(x) else str(x)[:10]) else None
+    txt = lambda x, n: re.sub(r"[<>`\"\\]", "", str(x or "")).strip()[:n]
+    n = 0
+    with SETTINGS_LOCK:
+        try:
+            h = json.loads(voyages_path().read_text("utf-8"))
+            h = h if isinstance(h, dict) else {}
+        except (OSError, ValueError):
+            h = {}
+        for v in vessels[:80]:
+            if not isinstance(v, dict) or v.get("port") not in ("sc", "dh"):
+                continue
+            name = ship_key(v.get("name"))
+            if not name or not re.fullmatch(r"[0-9A-Z가-힣 .\-()/&']+", name):
+                continue
+            t = v.get("t") if isinstance(v.get("t"), dict) else {}
+            tt = {k: iso(t.get(k)) for k in ("접안", "착수", "완료", "출항") if iso(t.get(k))}
+            day = (tt.get("접안") or iso(v.get("eta")) or date)[:10]
+            key = f"{v['port']}|{name}|{day}"
+            try:
+                qty = float(v.get("qty")) if v.get("qty") not in (None, "") else None
+                qty = qty if qty is None or 0 < qty < 500000 else None
+            except (TypeError, ValueError):
+                qty = None
+            rec = {"port": v["port"], "name": txt(v.get("name"), 60), "cargo": txt(v.get("cargo"), 20), "qty": qty,
+                   "berth": txt(v.get("berth"), 6), "dest": txt(v.get("dest"), 40), "note": txt(v.get("note"), 60),
+                   "t": tt, "eta": iso(v.get("eta")), "etd": iso(v.get("etd")), "date": date}
+            old = h.get(key) or {}
+            for f, x in rec.items():
+                if f == "t":
+                    old["t"] = dict(old.get("t") or {}, **x)
+                elif x not in (None, "") or f not in old:
+                    old[f] = x
+            h[key] = old
+            n += 1
+        if len(h) > 3000:
+            for k in sorted(h, key=lambda k: k.rsplit("|", 1)[-1])[:len(h) - 3000]:
+                del h[k]
+        tmp = voyages_path().with_suffix(".tmp")
+        tmp.write_text(json.dumps(h, ensure_ascii=False), "utf-8")
+        os.replace(tmp, voyages_path())
+    return n
 
 
 def yard_path() -> Path:
@@ -2080,7 +2168,7 @@ def backup_once() -> Path | None:
         return None
     BACKUP_DIR.mkdir(parents=True, exist_ok=True)
     src = STORE.dir
-    names = [n for n in ("users.json", "settings.json", "latest.json", "sokbo.json", "sokbo_hist.json", "yard.json", "yard_hist.json", "ships.json") if (src / n).exists()] + sorted(f.name for f in src.glob("audit*.log"))
+    names = [n for n in ("users.json", "settings.json", "latest.json", "sokbo.json", "sokbo_hist.json", "yard.json", "yard_hist.json", "ships.json", "ship_voyages.json") if (src / n).exists()] + sorted(f.name for f in src.glob("audit*.log"))
     if not names:
         return None
     tmp = out.with_suffix(".tmp")
@@ -2529,7 +2617,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/ships":
             if not self._need("viewer"):
                 return
-            return self._send(200, {"ships": ships_read()})
+            return self._send(200, {"ships": ships_read(), "voyages": voyages_read()})
         if path == "/api/sokbo":
             if not self._need("viewer"):
                 return
@@ -2617,6 +2705,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._mmstags(body)
         if path == "/api/ships":
             return self._ships(body)
+        if path == "/api/ships/voyages":
+            return self._voyages(body)
         self._send(404, {"error": "없는 주소입니다"})
 
     def _mmstags(self, b):
@@ -2672,11 +2762,22 @@ class Handler(BaseHTTPRequestHandler):
         if not u:
             return
         try:
-            d = ships_put(b.get("name"), b.get("imo"), b.get("mmsi"), b.get("en"), f"{u['dept']} {u['name']}")
+            d = ships_put(b.get("name"), b, f"{u['dept']} {u['name']}")
         except ValueError as e:
             return self._send(400, {"error": str(e)})
         USERS.log(u["id"], "선박 등록", f"{ship_key(b.get('name'))} IMO {b.get('imo') or '-'} MMSI {b.get('mmsi') or '-'}", self.ip)
         return self._send(200, {"ok": True, "ships": d})
+
+    def _voyages(self, b):
+        """화면이 읽은 출하속보의 선박 줄 → 항차 기록 (지금 서버의 속보 버전일 때만)"""
+        u = self._need("viewer")
+        if not u:
+            return
+        d, ver = sokbo_read()
+        if not d or not ver or str(b.get("version")) != str(ver):
+            return self._send(409, {"error": "지금 서버의 출하속보와 다릅니다"})
+        n = voyages_put(str(b.get("date", "")), b.get("vessels"))
+        return self._send(200, {"ok": True, "n": n, "voyages": voyages_read()})
 
     def _yard(self, b):
         """원료 야드 재고 직접 입력 (편집 이상, 본인 비밀번호 다시 확인)"""
