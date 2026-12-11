@@ -1176,10 +1176,14 @@ function slEq(d,i){
    ========================================================= */
 const PORT={shore:172,shipX:206,jets:[{id:'J2',z:14,b:[21,22]},{id:'J3',z:-28,b:[31,32]}]};
 const PROD_PORT={'1종':'1종','3종':'3종','S/C':'슬래그 시멘트'};
-const BERTH_DEF=[{id:'BT22',n:22,jz:14,side:1,cap:1000,prods:['1종','3종','S/C'],silos:[3,4,5,6],direct:[{id:'SL9',prod:'3종'},{id:'SL10',prod:'S/C'}]},   // 22번: 3종은 구내 9호, 슬래그는 구내 10호에서 직투 (부두 1·2호는 22번 불가)
-  {id:'BT31',n:31,jz:-28,side:1,cap:1000,prods:['1종','3종','S/C'],silos:[1,2,3,5,6]},
-  {id:'BT32',n:32,jz:-28,side:-1,cap:1000,prods:['1종'],silos:[5,6]}];
+/* 선적 능력(t/h)·주 선형(t급) — 현장 제공 2026-12-11: 22번 900 t/h · 주로 1만 t급, 31번 700 t/h · 32번 500 t/h · 주로 7천 t급 (이전 각 1,000 t/h는 가정값이었음) */
+const BERTH_DEF=[{id:'BT22',n:22,jz:14,side:1,cap:900,ship:10000,prods:['1종','3종','S/C'],silos:[3,4,5,6],direct:[{id:'SL9',prod:'3종'},{id:'SL10',prod:'S/C'}]},   // 22번: 3종은 구내 9호, 슬래그는 구내 10호에서 직투 (부두 1·2호는 22번 불가)
+  {id:'BT31',n:31,jz:-28,side:1,cap:700,ship:7000,prods:['1종','3종','S/C'],silos:[1,2,3,5,6]},
+  {id:'BT32',n:32,jz:-28,side:-1,cap:500,ship:7000,prods:['1종'],silos:[5,6]}];
 BERTH_DEF.forEach(d=>d.z=d.jz+d.side*9.2);
+const shipCls=t=>t>=10000&&t%10000===0?nf(t/10000)+'만 t급':t%1000===0?nf(t/1000)+'천 t급':nf(t)+' t급';   // 10000 → 1만 t급, 7000 → 7천 t급
+const berthByN=n=>BERTH_DEF.find(d=>d.n===+n)||null;
+const loadEnd=(st,qty,th)=>st&&qty&&th?new Date(+st+qty/th*36e5):null;   // 착수 + 수량 ÷ 시간당 선적량 = 완료 예상 (추정)
 /* 동해항 3D (현장 제공 2026-11-23): 화면에서 삼척항 오른쪽에 축소해 그린 배치 — 실제 위치(삼척항 북쪽)·거리와 다름.
    선석 10·21번(수출 클링커 선적, 유연탄·Pet-coke 하역) · 클링커 사일로 1·2호(각 20,000 t)
    흐름: 삼척공장 6-4·6-6호 클링커 사일로 → 벌크차량 → 동해항 사일로 → 10·21번 선석 수출선 / 동해항 하역 유연탄·Pet-coke → 벌크차량 → 삼척공장 */
@@ -2187,9 +2191,10 @@ function portBlock(e){
   if(SLD[e.id]&&SOK&&SOK.stock.sc&&SOK.stock.sc[e.n]!=null)return dirH+`<div class="sect">재고 <small>출하속보 ${sokAt()}</small></div><dl class="kv">${row('재고',nf(SOK.stock.sc[e.n])+' t')}${row('변동',chgTxt(sokChg('sc',e.n)))}${row('구내 사일로 합계',nf(SOK.stock.sc.sum||0)+' t')}${row('구내 합계 변동',chgTxt(sokChg('sc')))}</dl>`;
   if(e.id.startsWith('PIER')){const q=QD&&QD.ssilo&&QD.ssilo[e.id];return `<div class="sect">부두 사일로 <small>${SOK?'출하속보 '+sokAt():src}</small></div><dl class="kv">${row('재고',SOK&&SOK.stock.pier?nf(SOK.stock.pier[e.n]||0)+' t':'—')}${SOK?row('변동',chgTxt(sokChg('pier',e.n))):''}${row('저장 품종',PROD_PORT[e.prod])}${row('용량',nf(e.cap)+' t')}${row('연결 선석',pierBerths(e.n).map(b=>`#${b.n} (${b.prods.map(x=>PROD_PORT[x]).join('·')})`).join(', ')||'—')}${row('부두 6기 합계',SOK&&SOK.stock.pier?nf(SOK.stock.pier.sum||0)+' t / '+nf(PIER_DEF.reduce((a,d)=>a+d.cap,0))+' t':'—')}${q?row('최근 투입 (QMS)',`${q.mill?q.mill.slice(2)+'호 C/M · ':''}${esc(q.product||'')}`):''}</dl>`;}
   if(e.berth){const b=BERTH_ST[e.id]&&BERTH_ST[e.id].ship,bd=BERTH_DEF.find(d=>d.id===e.id);
-    let h=`<div class="sect">선석 설비 <small>현장 제공</small></div><dl class="kv">${row('선적 능력',nf(bd.cap)+' t/h')}${row('선적 품종',bd.prods.map(x=>PROD_PORT[x]).join(' · '))}${row('연결 부두 사일로',bd.silos.map(n=>n+'호').join(' · '))}${(bd.direct||[]).map(x=>row(`${PROD_PORT[x.prod]} 직투`,`구내 ${E[x.id].n}호 사일로 → 선석 (부두 사일로 거치지 않음)`)).join('')}</dl><div class="sect">현재 선박 <small>${src}</small></div><dl class="kv">`;
+    let h=`<div class="sect">선석 설비 <small>현장 제공</small></div><dl class="kv">${row('선적 능력',nf(bd.cap)+' t/h')}${row('주 선형',`${shipCls(bd.ship)} <small style="color:var(--fg3)">주로 · 현장 제공</small>`)}${row('표준 선적 시간',`약 ${nf(bd.ship/bd.cap,1)}시간 <small style="color:var(--fg3)">${shipCls(bd.ship)} ÷ ${nf(bd.cap)} t/h · 계산값</small>`)}${row('선적 품종',bd.prods.map(x=>PROD_PORT[x]).join(' · '))}${row('연결 부두 사일로',bd.silos.map(n=>n+'호').join(' · '))}${(bd.direct||[]).map(x=>row(`${PROD_PORT[x.prod]} 직투`,`구내 ${E[x.id].n}호 사일로 → 선석 (부두 사일로 거치지 않음)`)).join('')}</dl><div class="sect">현재 선박 <small>${src}</small></div><dl class="kv">`;
     if(!b)h+=row('상태','공석');
-    else h+=row('선박',`<b>${esc(b.name)}</b>${b.seq?` <small style="color:var(--fg3)">우선 순번 ${b.seq}</small>`:''} <span class="badge ${b.state==='load'?'s-act':b.state==='done'?'s-ok':'s-idle'}">${esc(b.label)}</span>`)+row('시멘트 품종',b.src!=='v'?'입항 후 확인':shipType(b)?`${esc(shipType(b).t)} <small style="color:var(--fg3)">${esc(shipType(b).src)}</small>`:'<small style="color:var(--fg3)">속보 화물명에 품종 표기 없음</small>')+(b.cargo?row('화물',`${esc(cargoKo(b.cargo))} (${esc(b.cargo)})`):'')+row('선적량',b.qty?`${b.loaded!=null?nf(b.loaded)+' / ':''}${nf(b.qty)} t${b.src==='v'&&!SOK.vessels.find(v=>v.name===b.name&&v.qty)?' (계획)':''}`:'—')+(b.th?row('T/H',nf(b.th)+` / ${nf(bd.cap)} t/h`+(b.state==='load'&&!SOK.vessels.find(v=>v.name===b.name&&v.th)?' (24시 선적량으로 추정)':'')):'')
+    else h+=row('선박',`<b>${esc(b.name)}</b>${b.seq?` <small style="color:var(--fg3)">우선 순번 ${b.seq}</small>`:''} <span class="badge ${b.state==='load'?'s-act':b.state==='done'?'s-ok':'s-idle'}">${esc(b.label)}</span>`)+row('시멘트 품종',b.src!=='v'?'입항 후 확인':shipType(b)?`${esc(shipType(b).t)} <small style="color:var(--fg3)">${esc(shipType(b).src)}</small>`:'<small style="color:var(--fg3)">속보 화물명에 품종 표기 없음</small>')+(b.cargo?row('화물',`${esc(cargoKo(b.cargo))} (${esc(b.cargo)})`):'')+row('선적량',b.qty?`${b.loaded!=null?nf(b.loaded)+' / ':''}${nf(b.qty)} t${b.src==='v'&&!SOK.vessels.find(v=>v.name===b.name&&v.qty)?' (계획)':''}`:'—')+(b.th?row('T/H',nf(b.th)+` / ${nf(bd.cap)} t/h <small style="color:var(--fg3)">능력 대비 ${nf(b.th/bd.cap*100,0)}%</small>`+(b.state==='load'&&!SOK.vessels.find(v=>v.name===b.name&&v.th)?' (24시 선적량으로 추정)':'')):'')
+      +(b.state==='load'&&!b.dn&&b.qty?(()=>{const th=b.th||bd.cap,e=loadEnd(b.st,b.qty,th);return e?row('완료 예상',`${tm(e)} <small style="color:var(--fg3)">추정 · ${b.th?'이번 T/H':'선석 능력 '+nf(bd.cap)+' t/h'} 기준</small>`):'';})():'')
       +(b.src==='v'?row('접안 · 착수',`${tm(b.arr)} · ${tm(b.st)}`)+row('완료 · 출항',`${tm(b.dn)}${b.dnEst?' (추정)':''} · ${tm(b.dep)}${b.depEst?' (추정)':''}`)+row('양하지',esc([b.dest,b.note].filter(Boolean).join(' · '))||'—'):row('입항 예정',`${tm(b.eta)}${b.note?' · '+esc(b.note):''}`));
     const nx=PORTV.filter(o=>o.src==='e'&&o.berth===e.id&&o!==b).slice(0,3);
     h+=`</dl>${nx.length?`<div class="sect">다음 입항 예정</div><dl class="kv">${nx.map(o=>row(esc(o.name),`${o.seq?`우선 순번 ${o.seq} · `:''}${tm(o.eta)}${o.note?' · '+esc(o.note):''}`)).join('')}</dl>`:''}`;
@@ -3572,7 +3577,8 @@ function renderShips(){
   /* ---- 선택한 배 ---- */
   const k=shipKey(o.name),r=reg[k]||null,Ls=shipLinks(o.name,r),V=shipVoyages(o.port,o.name),st=shipStats(V);
   const curDay=((o.t&&o.t['접안'])||'').slice(0,10)||(o.eta?ymd(o.eta):''),prev=V.find(v=>v.day<(curDay||'9999')&&v.qty>0)||(o.grp==='due'?V.find(v=>v.qty>0):null);
-  const cap=r&&r.cap?{v:r.cap,src:'등록'}:st.maxQty?{v:st.maxQty,src:'실적 최대 (추정)'}:null;
+  const bd=o.port==='sc'?berthByN(o.berth):null;   // 삼척항 선석 (능력·주 선형)
+  const cap=r&&r.cap?{v:r.cap,src:'등록'}:st.maxQty?{v:st.maxQty,src:'실적 최대 (추정)'}:bd?{v:bd.ship,src:`${bd.n}번 선석 주 선형 (추정)`}:null;
   const qtyNow=o.loaded!=null?o.loaded:o.qty;
   const fill=o.grp==='sea'?(o.ld?1:0):o.grp==='due'?(o.ld?0:.9):o.prog!=null?o.prog/100:o.state==='done'?1:o.loaded!=null&&o.qty?o.loaded/o.qty:o.ld?(o.state==='load'?.5:0):.9;
   const fromK=o.port==='sc'?'SAM':'DH',toK=o.ld?shipPortOf(o.dest):null,R=toK?shipRoute(fromK,toK):null,spd=(r&&r.speed)||SHIP_SPD;
@@ -3580,11 +3586,12 @@ function renderShips(){
   const abroad=!toK&&o.dest&&/[A-Za-z]/.test(o.dest);
   /* KPI 4칸 */
   const opTxt=o.ld?'선적':'하역';
+  const tSt=o.t&&o.t['착수']?new Date(o.t['착수']):null,doneEst=o.state==='load'&&!(o.t&&o.t['완료'])&&o.qty?loadEnd(tSt,o.qty,o.th||(bd&&bd.cap)):null;
   const tiles=[
-    {ic:'layers',l:`이번 ${opTxt}량`,v:qtyNow!=null?nf(qtyNow):'—',u:'t',s:o.prog!=null?`${opTxt} 진행 ${nf(o.prog,0)}%${o.qty?' · 계획 '+nf(o.qty)+' t':''}`:o.grp==='due'?'입항 전 · 속보에 수량 없음':o.loaded!=null?'총량은 속보에 없음 (추정)':cap&&o.qty?`적재율 ${nf(o.qty/cap.v*100,0)}% · ${cap.src==='등록'?'등록 용량 기준':'실적 최대 기준 (추정)'}`:'출하속보 실적'},
-    {ic:o.grp==='sea'?'ship':'anchor',l:'상태',v:esc(o.st.replace(' (추정)','')),u:'',s:o.grp==='sea'?(etaEst?`${esc(o.dest)} 도착 ${md(etaEst)} ${hhmm(etaEst)} (추정 · 출항 시각 기준)`:esc(o.wl)+' (추정)'):esc(o.wl||'—')},
+    {ic:'layers',l:`이번 ${opTxt}량`,v:qtyNow!=null?nf(qtyNow):'—',u:'t',s:o.prog!=null?`${opTxt} 진행 ${nf(o.prog,0)}%${o.qty?' · 계획 '+nf(o.qty)+' t':''}`:o.grp==='due'?'입항 전 · 속보에 수량 없음':o.loaded!=null?'총량은 속보에 없음 (추정)':cap&&o.qty?`적재율 ${nf(o.qty/cap.v*100,0)}% · ${cap.src==='등록'?'등록 용량 기준':cap.src.replace(' (추정)','')+' 기준 (추정)'}`:'출하속보 실적'},
+    {ic:o.grp==='sea'?'ship':'anchor',l:'상태',v:esc(o.st.replace(' (추정)','')),u:'',s:o.grp==='sea'?(etaEst?`${esc(o.dest)} 도착 ${md(etaEst)} ${hhmm(etaEst)} (추정 · 출항 시각 기준)`:esc(o.wl)+' (추정)'):doneEst?`${esc(o.wl||'')}${o.wl?' · ':''}완료 예상 ${md(doneEst)} ${hhmm(doneEst)} (추정)`:esc(o.wl||'—')},
     {ic:'clock',l:'직전 항차 화물량',v:prev?nf(prev.qty):'—',u:prev?'t':'',s:prev?`${prev.day.slice(5).replace('-','/')} · ${esc(cargoKo(prev.cargo))}${prev.dest?' → '+esc(prev.dest):''}`:'항차 기록이 쌓이면 표시 (속보가 올 때마다 기록)'},
-    {ic:'gauge',l:`${opTxt} 속도`,v:o.th?nf(o.th):st.rate?nf(st.rate):'—',u:o.th||st.rate?'t/h':'',s:o.th?(st.rate?`평균 ${nf(st.rate)} t/h 대비 ${nf(o.th/st.rate*100,0)}%`:'이번 항차 (속보)'):st.rate?`지난 ${st.n}항차 평균`:'착수·완료 시각이 있으면 계산'}];
+    {ic:'gauge',l:`${opTxt} 속도`,v:o.th?nf(o.th):st.rate?nf(st.rate):'—',u:o.th||st.rate?'t/h':'',s:[o.th?(st.rate?`평균 ${nf(st.rate)} t/h 대비 ${nf(o.th/st.rate*100,0)}%`:'이번 항차 (속보)'):st.rate?`지난 ${st.n}항차 평균`:'착수·완료 시각이 있으면 계산',bd&&(o.th||st.rate)?`${bd.n}번 선석 능력 ${nf(bd.cap)} t/h 대비 ${nf((o.th||st.rate)/bd.cap*100,0)}%`:bd?`${bd.n}번 선석 능력 ${nf(bd.cap)} t/h`:''].filter(Boolean).join(' · ')}];
   const tileHTML=tiles.map(t=>`<div class="stile"><span class="kic">${ic(t.ic)}</span><small>${t.l}</small><b class="num">${t.v}<em>${t.u}</em></b><span class="sub">${t.s}</span></div>`).join('');
   /* 선박 정보 */
   const rowI=(l,v)=>`<div class="sir"><span>${l}</span><b>${v}</b></div>`,nv=(v,u,dp=1)=>v!=null&&v!==''?nf(v,dp)+(u?' '+u:''):'<i>—</i>';
@@ -3594,20 +3601,21 @@ function renderShips(){
        .map(([n,l,v,ph])=>`<label>${l}<input name="${n}" value="${esc(v||'')}" placeholder="${esc(ph)}"${/imo|mmsi/.test(n)?' inputmode="numeric"':''}></label>`).join('')}
       ${SHIP_NUMF.map(([n,l,u])=>`<label>${l}${u?` (${u})`:''}<input name="${n}" inputmode="decimal" value="${r&&r[n]!=null?r[n]:''}"></label>`).join('')}</div>
      <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="submit" class="btn">저장</button><button type="button" class="btn ghost" data-shipcancel>취소</button></div>
-     <small class="note">VesselFinder에서 배를 열면 IMO·길이(Length)·폭(Beam)·DWT·GT·건조 연도가 나옵니다. 적재 용량은 선사 자료(없으면 비움 → 실적 최대 선적량으로 추정). 모두 비우고 저장하면 지웁니다.</small></form>`
+     <small class="note">VesselFinder에서 배를 열면 IMO·길이(Length)·폭(Beam)·DWT·GT·건조 연도가 나옵니다. 적재 용량은 선사 자료(없으면 비움 → 실적 최대 선적량, 그것도 없으면 선석 주 선형으로 추정). 모두 비우고 저장하면 지웁니다.</small></form>`
    :`${rowI('선종',r&&r.type?esc(r.type):o.port==='sc'?'시멘트 벌크선 <i>(추정)</i>':(o.ld?'벌크선 <i>(추정)</i>':'벌크선 <i>(추정)</i>'))}
      ${rowI('IMO · MMSI',[r&&r.imo?'IMO '+r.imo:'',r&&r.mmsi?'MMSI '+r.mmsi:''].filter(Boolean).join(' · ')||'<i>미등록</i>')}
      ${rowI('길이 × 폭 × 깊이',r&&(r.loa||r.beam||r.depth)?`${nv(r.loa,'',1)} × ${nv(r.beam,'',1)} × ${nv(r.depth,'m',1)}`:'<i>미등록</i>')}
      ${rowI('만재흘수',nv(r&&r.draft,'m'))}${rowI('DWT · GT',r&&(r.dwt||r.gt)?`${nv(r.dwt,'t',0)} · ${nv(r.gt,'',0)}`:'<i>미등록</i>')}
      ${rowI('적재 용량',cap?`${nf(cap.v)} t <small>${cap.src}</small>`:'<i>미등록</i>')}
      ${rowI('건조 · 선적 · 선사',[r&&r.built,r&&r.flag,r&&r.owner].filter(Boolean).map(esc).join(' · ')||'<i>미등록</i>')}
+     ${bd?rowI('선석',`${bd.n}번 · ${nf(bd.cap)} t/h · 주로 ${shipCls(bd.ship)}`):''}
      ${rowI('운항 속력',r&&r.speed?nf(r.speed,1)+' kn':`${SHIP_SPD} kn <small>가정</small>`)}
      ${rowI('기록된 항차',st.n?`${st.n}회 · 평균 ${st.avgQty?nf(st.avgQty)+' t':'—'}`:'<i>없음</i>')}`;
   /* 항차 성과 (막대 4개) */
   const bars=[
     {l:`${opTxt} 진행`,v:o.prog!=null?o.prog:o.grp==='sea'||o.state==='done'?100:o.grp==='due'?0:null,t:o.prog!=null?nf(o.prog,0)+'%':o.grp==='sea'||o.state==='done'?'완료':o.grp==='due'?'입항 전':'—'},
     {l:'적재율',v:cap&&o.qty?o.qty/cap.v*100:null,t:cap&&o.qty?nf(o.qty/cap.v*100,0)+'%':'—',tip:cap?`이번 수량 ÷ 적재 용량 (${cap.src})`:'적재 용량을 등록하면 계산'},
-    {l:`${opTxt} 속도`,v:o.th&&st.rate?Math.min(130,o.th/st.rate*100):null,t:o.th&&st.rate?nf(o.th/st.rate*100,0)+'%':'—',tip:'이번 t/h ÷ 지난 항차 평균 t/h'},
+    (()=>{const ref=st.rate?{v:st.rate,t:'지난 항차 평균 t/h'}:bd?{v:bd.cap,t:`${bd.n}번 선석 능력 ${nf(bd.cap)} t/h`}:null;return {l:`${opTxt} 속도`,v:o.th&&ref?Math.min(130,o.th/ref.v*100):null,t:o.th&&ref?nf(o.th/ref.v*100,0)+'%':'—',tip:ref?`이번 t/h ÷ ${ref.t}`:'평균 기록이 쌓이면 계산'};})(),
     {l:'평균 대비',v:o.qty&&st.avgQty?Math.min(130,o.qty/st.avgQty*100):null,t:o.qty&&st.avgQty?nf(o.qty/st.avgQty*100,0)+'%':'—',tip:'이번 수량 ÷ 지난 항차 평균 수량'}];
   const best=bars.reduce((a,b,i)=>b.v!=null&&(a<0||b.v>bars[a].v)?i:a,-1);
   const barHTML=bars.map((b,i)=>`<div class="spb${i===best?' on':''}"${b.tip?` data-tip="${esc(b.tip)}"`:''}><div class="pb-t"><i style="height:${b.v!=null?Math.max(8,Math.min(100,b.v/1.3)):0}%"></i><span>${esc(b.l)}</span></div><b class="num">${b.t}</b></div>`).join('');
