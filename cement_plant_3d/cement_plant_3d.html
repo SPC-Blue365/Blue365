@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 </head>
 <body>
-<meta name="b365-build" content="2026-12-11 12:45">
+<meta name="b365-build" content="2026-12-15 08:00">
 <title>Blue365 공정 지도</title>
 <style>
 /* 레이아웃: 왼쪽 세로 메뉴 + 상단 바 + 전체 화면 3D 공정 지도 위에 흰 카드 오버레이 (Blue365 UI) */
@@ -291,10 +291,10 @@ a{color:inherit;text-decoration:none}
 .kv{margin:0;display:flex;flex-direction:column}
 .kv div{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--line);font-size:13px}
 .kv div:last-child{border-bottom:0}
-.kv dt{color:var(--fg2);display:flex;align-items:center;gap:6px;min-width:0}
-.kv dd{margin:0;font-weight:700;text-align:right;white-space:nowrap}
+.kv dt{color:var(--fg2);display:flex;align-items:center;gap:6px;flex:none;max-width:48%;word-break:keep-all}
+.kv dd{margin:0;font-weight:700;text-align:right;white-space:nowrap;min-width:0}
 .kv dd small{font-weight:500;color:var(--fg3);margin-left:3px}
-.kv dd .lim{display:block;font-size:11px;font-weight:500;color:var(--fg3)}
+.kv dd .lim{display:block;font-size:11px;font-weight:500;color:var(--fg3);white-space:normal;word-break:keep-all;line-height:1.4;margin-top:2px}   /* 긴 관리한계·출처 글은 오른쪽 칸 안에서 줄바꿈 (항목 이름 칸이 눌리지 않게) */
 .kv dt i{width:6px;height:6px;border-radius:50%;background:transparent;flex:none}
 .kv dt i.s-warn{background:var(--warn)} .kv dt i.s-bad{background:var(--bad)}
 .sect{font-size:12px;font-weight:700;color:var(--fg2);display:flex;justify-content:space-between;align-items:center}
@@ -678,7 +678,7 @@ table.ships td{vertical-align:top}table.ships tr.on td{background:var(--accent-s
     <div id="areaNav" style="max-height:300px"></div>
     <div class="grp" id="kilnGrp"><span>킬른 호기</span><button type="button" id="kilnToggle" aria-label="킬른 호기 접기" aria-expanded="true"><span data-ic="chevD"></span></button></div>
     <div id="kilnNav" style="max-height:300px;display:flex;flex-direction:column;gap:2px;overflow:hidden;transition:max-height .3s var(--ease)"></div>
-    <div class="side-foot"><div class="ver" id="verTxt" title="화면 파일 버전 (만든 시각)">버전 2026-12-11 12:45</div><button class="nav" type="button" id="collapseBtn" aria-label="메뉴 접기" title="메뉴 접기"><span data-ic="chevsL"></span><span id="collapseTxt">메뉴 접기</span></button></div>
+    <div class="side-foot"><div class="ver" id="verTxt" title="화면 파일 버전 (만든 시각)">버전 2026-12-15 08:00</div><button class="nav" type="button" id="collapseBtn" aria-label="메뉴 접기" title="메뉴 접기"><span data-ic="chevsL"></span><span id="collapseTxt">메뉴 접기</span></button></div>
   </aside>
 
   <div class="main">
@@ -1867,10 +1867,10 @@ function slEq(d,i){
    ========================================================= */
 const PORT={shore:172,shipX:206,jets:[{id:'J2',z:14,b:[21,22]},{id:'J3',z:-28,b:[31,32]}]};
 const PROD_PORT={'1종':'1종','3종':'3종','S/C':'슬래그 시멘트'};
-/* 선적 능력(t/h)·주 선형(t급) — 현장 제공 2026-12-11: 22번 900 t/h · 주로 1만 t급, 31번 700 t/h · 32번 500 t/h · 주로 7천 t급 (이전 각 1,000 t/h는 가정값이었음) */
+/* 선적 능력(t/h)·주 선형(t급) — 현장 제공 2026-12-11: 22번 900 t/h · 주로 1만 t급, 31·32번 각 700 t/h · 주로 7천 t급 (이전 각 1,000 t/h는 가정값, 32번은 2026-12-14 500→700 정정) */
 const BERTH_DEF=[{id:'BT22',n:22,jz:14,side:1,cap:900,ship:10000,prods:['1종','3종','S/C'],silos:[3,4,5,6],direct:[{id:'SL9',prod:'3종'},{id:'SL10',prod:'S/C'}]},   // 22번: 3종은 구내 9호, 슬래그는 구내 10호에서 직투 (부두 1·2호는 22번 불가)
   {id:'BT31',n:31,jz:-28,side:1,cap:700,ship:7000,prods:['1종','3종','S/C'],silos:[1,2,3,5,6]},
-  {id:'BT32',n:32,jz:-28,side:-1,cap:500,ship:7000,prods:['1종'],silos:[5,6]}];
+  {id:'BT32',n:32,jz:-28,side:-1,cap:700,ship:7000,prods:['1종'],silos:[5,6]}];
 BERTH_DEF.forEach(d=>d.z=d.jz+d.side*9.2);
 const shipCls=t=>t>=10000&&t%10000===0?nf(t/10000)+'만 t급':t%1000===0?nf(t/1000)+'천 t급':nf(t)+' t급';   // 10000 → 1만 t급, 7000 → 7천 t급
 const berthByN=n=>BERTH_DEF.find(d=>d.n===+n)||null;
@@ -2847,7 +2847,7 @@ function frameFx(now,dt){   // 물질 흐름·야드·킬른·차량·선박 등
 /* =========================================================
    선택 · 상세 패널
    ========================================================= */
-let sel=matchMedia('(max-width:760px)').matches||!['all','A',null].includes((()=>{try{return localStorage.getItem('b365-tab');}catch(e){return null;}})())?null:{type:'eq',id:'K5'};   // 처음 선택(5호 킬른)은 그 탭이 열릴 때만 — 삼척항 등 다른 탭에서 시작하면 선택 없이
+let sel=null;   // 처음 접속 시 아무 설비도 선택하지 않음 (2026-12-14 현장 요청 — 이전에는 5호 킬른 자동 선택)
 let tracked='BCT-21';
 function select(s,o={}){
   if(s&&s.type==='eq'&&E[s.id]&&!inTab(E[s.id])){sel=s;setTab(E[s.id].tab||'all',{keepSel:true});}
@@ -4639,7 +4639,7 @@ async function handleFiles(list){
 function statHTML(){
   const m=QMETA||{};
   let h=`<div class="stat"><div class="row"><span>지금 분석값</span>${m.source==='embedded'?'<span class="badge s-idle">내장 기본 데이터</span>':SERVER?'<span class="badge s-act">팀 공유 데이터</span>':'<span class="badge s-act">올린 파일 (이 PC)</span>'}</div>`;
-  h+=`<div class="row"><span>화면 버전</span><b class="num">2026-12-11 12:45</b></div>`;
+  h+=`<div class="row"><span>화면 버전</span><b class="num">2026-12-15 08:00</b></div>`;
   h+=`<div class="row"><span>파일</span><b>${esc(m.fileName||'-')}</b></div><div class="row"><span>기간</span><b>${QD&&QD.from?QD.from+' ~ '+QD.to:'-'}</b></div>`;
   {const ids=['K3','K4','K5','K6','K7','RM3','RM4','RM5','RM51','RM6','RM7'].filter(id=>E[id]&&((CFG.down||[]).some(x=>x.k===id)||QAUTO.some(a=>a.k===id)));
    if(ids.length)h+=`<div class="row"><span>가동 판단</span><b style="white-space:normal;text-align:right">${ids.map(id=>`${esc(E[id].name)} ${runWhy(id)}`).join('<br>')}</b></div>`;}
@@ -4892,7 +4892,7 @@ function setupWall(){
   if(start&&!isMobile())setWall(true);
 }
 /* 새 화면 버전 자동 반영: 서버의 화면 파일이 바뀌면 스스로 다시 엽니다 (상황판은 새로고침할 사람이 없으므로) */
-const BUILD='2026-12-11 12:45';
+const BUILD='2026-12-15 08:00';
 function checkPageVersion(s){
   if(!s||!s.page||BUILD.indexOf('B365_BUILD')>=0||s.page===BUILD)return;
   let tried=null;try{tried=sessionStorage.getItem('b365-reload');}catch(e){}
