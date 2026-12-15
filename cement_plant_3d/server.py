@@ -396,12 +396,24 @@ def imom_ok(j) -> bool:
     return isinstance(j, dict) and str(j.get("status", "")).upper() in IMOM_OK
 
 
+IMOM_MSG_KO = (("锁", "계정 잠김 — 전산 담당에 잠금 해제 요청"), ("冻结", "계정 정지"), ("用户名或密码", "아이디 또는 비밀번호 틀림"),
+               ("密码错误", "비밀번호 틀림"), ("不存在", "없는 아이디"), ("验证码", "인증 문자 필요"),
+               ("过期", "기간 만료"), ("禁用", "사용 중지된 계정"), ("已登录", "이미 다른 곳에서 로그인됨"))
+
+
 def imom_err(j) -> str:
     if not isinstance(j, dict):
         return "응답 형식이 다름"
     e = j.get("errors") or []
-    m = e[0].get("errmsg") if e and isinstance(e[0], dict) else None
-    return str(m or j.get("msg") or j.get("message") or j.get("status") or "알 수 없음")[:160]
+    e0 = e[0] if e and isinstance(e[0], dict) else {}
+    m = e0.get("errmsg") or e0.get("message") or j.get("msg") or j.get("message") or j.get("status") or "알 수 없음"
+    code = e0.get("errcode") or e0.get("code") or j.get("code")
+    m = str(m)
+    for k, v in IMOM_MSG_KO:
+        if k in m:
+            m += f" ({v})"
+            break
+    return (m + (f" · 코드 {code}" if code not in (None, "") else ""))[:200]
 
 
 MMS_DEFAULT_URL = ""   # 주소는 저장소에 두지 않음 — MMS설정.bat 에서 입력 (예: http://서버주소/mms-web)
@@ -569,13 +581,13 @@ class MMSClient:
         user = self.c.get("user", "")
         j = self._post("/leapower-user/w/accountMains/preLogin", {"loginName": user, "passWord": pw})
         if not imom_ok(j):
-            raise MMSError(f"MMS 로그인 실패 (1단계 · 아이디·비밀번호 확인): {imom_err(j)}")
+            raise MMSError(f"MMS 로그인 실패 (1단계 · 아이디·비밀번호 확인 단계) — MMS 서버 답: “{imom_err(j)}”")
         d = j.get("data") if isinstance(j.get("data"), dict) else {}
         self.accounts = [str(x.get("accountName")) for x in d.get("children") or [] if isinstance(x, dict) and x.get("accountName")]
         acc = self.c.get("account") if self.c.get("account") in self.accounts else (self.accounts[0] if self.accounts else str(d.get("accountName") or user))
         j = self._post("/login", {"accountName": acc, "password": pw})
         if not imom_ok(j):
-            raise MMSError(f"MMS 로그인 실패 (2단계 · 계정 {len(self.accounts)}개 중 선택): {imom_err(j)}")
+            raise MMSError(f"MMS 로그인 실패 (2단계 · 1단계 아이디·비밀번호는 통과 · 계정 {len(self.accounts)}개) — MMS 서버 답: “{imom_err(j)}”")
         d = j.get("data") if isinstance(j.get("data"), dict) else {}
         self.token = d.get("token")
         self.org = d.get("currentOrgId") or self.c.get("orgId")
@@ -892,6 +904,35 @@ def mms_loop(map_path: Path, every: int) -> None:
         time.sleep(every)
 
 
+def mms_pw_check(pw: str) -> list:
+    """입력한 비밀번호의 ‘모양’만 점검 (값은 화면·파일 어디에도 출력하지 않음)"""
+    w = []
+    if re.search(r"[\u3131-\u318e\uac00-\ud7a3]", pw):
+        w.append("한글이 섞여 있습니다 → 한/영 키가 ‘한글’ 상태에서 입력된 것으로 보입니다 (영문으로 바꾸고 다시 입력)")
+    elif re.search(r"[^\x20-\x7e]", pw):
+        w.append("영문·숫자·기호가 아닌 글자가 섞여 있습니다 → Ctrl+V 붙여넣기가 글자로 들어갔을 수 있습니다 (직접 타이핑 권장)")
+    if pw != pw.strip():
+        w.append("앞이나 뒤에 빈칸이 있습니다 → 복사할 때 빈칸이 같이 들어갔을 수 있습니다")
+    letters = [ch for ch in pw if ch.isalpha() and ch.isascii()]
+    if len(letters) >= 2 and all(ch.isupper() for ch in letters):
+        w.append("영문이 모두 대문자입니다 → Caps Lock이 켜져 있지 않은지 확인")
+    return w
+
+
+def mms_pw_input(prompt: str) -> str:
+    """비밀번호 입력: 보이지 않게(기본) / 보이게(한/영·오타 확인용, 확인 후 화면 지움)"""
+    import getpass
+    pw = getpass.getpass(prompt)
+    if pw == "v":   # 비밀번호 칸에 v 만 넣으면 보이게 입력
+        pw = input("  (보이게 입력 — 주변에 사람이 없는지 확인) 비밀번호: ")
+        input("  입력한 글자가 맞는지 확인한 뒤 Enter (화면을 지웁니다)…")
+        os.system("cls" if os.name == "nt" else "clear")
+    print(f"  입력한 비밀번호: {len(pw)}자 (브라우저에서 쓰는 비밀번호 글자 수와 같은지 확인)")
+    for x in mms_pw_check(pw):
+        print("  ⚠ " + x)
+    return pw
+
+
 def mms_setup() -> None:
     import getpass
     print("=" * 56)
@@ -910,14 +951,18 @@ def mms_setup() -> None:
     if not re.match(r"https?://", url):
         sys.exit("MMS 주소는 http:// 로 시작해야 합니다 (브라우저 주소창의 #/ 앞부분, 예: http://서버주소/mms-web).")
     user = input(f"MMS 아이디{' [' + old['user'] + ']' if old.get('user') else ''}: ").strip() or old.get("user", "")
-    print("  ※ 비밀번호는 입력해도 화면에 보이지 않습니다. 한/영 키가 ‘영문’인지 먼저 확인하세요.")
-    pw = getpass.getpass("MMS 비밀번호: ")
+    print("  ※ 비밀번호는 입력해도 화면에 보이지 않습니다. 한/영 키가 ‘영문’, Caps Lock 꺼짐인지 먼저 확인하세요.")
+    print("    (붙여넣기보다 직접 타이핑 권장 · 글자를 보면서 넣으려면 비밀번호 칸에 v 만 넣고 Enter)")
+    pw = mms_pw_input("MMS 비밀번호: ")
     if not user or not pw:
         sys.exit("아이디와 비밀번호가 필요합니다.")
     c = {"url": url.rstrip("/"), "user": user, "password": pw, "pwHash": "plain"}
     if mms_is_imom(c):
         c["kind"] = "imom"
         print("  ※ 리뉴얼된 MMS(IMOM)로 보고 IMOM 방식으로 로그인합니다. 비밀번호를 여러 번 틀리면 계정이 잠길 수 있습니다.")
+        print(f"  ※ 로그인 아이디: {user}  ← 새 MMS(IMOM) 로그인 화면에 넣는 아이디와 대소문자·점(.)까지 같은지 확인")
+        if old.get("user") and user == old.get("user") and old.get("kind") != "imom":
+            print("    (예전 MMS 아이디를 그대로 쓰고 있습니다 — 새 MMS 아이디가 다르면 끝내고 다시 실행)")
     tries = 0
     while True:
         tries += 1
@@ -952,11 +997,13 @@ def mms_setup() -> None:
         if c.get("kind") == "imom":
             if tries >= 2:
                 sys.exit("2번 실패해 멈춥니다 (계정 잠김 방지). 저장하지 않았습니다.\n  브라우저에서 같은 아이디·비밀번호로 IMOM 로그인이 되는지 먼저 확인하세요.")
-            print("   1) 아이디·비밀번호 다시 입력 (오타·한/영)   0) 끝내기")
+            print("  확인할 것: ① 한/영 ‘영문’ · Caps Lock 꺼짐 ② 브라우저 ‘저장된 비밀번호’ 자동 입력이 아니라 직접 타이핑해서 로그인되는지")
+            print("            (크롬 시크릿 창 Ctrl+Shift+N 에서 직접 입력해 보면 확실) ③ 아이디 대소문자·점(.)")
+            print("   1) 아이디·비밀번호 다시 입력 (비밀번호 칸에 v → 보이게 입력)   0) 끝내기")
             if input("  선택: ").strip() != "1":
                 sys.exit("저장하지 않았습니다.")
-            c["user"] = input("  MMS 아이디: ").strip() or c["user"]
-            c.update(password=getpass.getpass("  MMS 비밀번호: "), pwHash="plain")
+            c["user"] = input(f"  MMS 아이디 [{c['user']}]: ").strip() or c["user"]
+            c.update(password=mms_pw_input("  MMS 비밀번호: "), pwHash="plain")
             continue
         if tries >= 3:
             sys.exit("3번 실패해 멈춥니다 (계정 잠김 방지). 저장하지 않았습니다. 아래 확인 후 다시 실행하세요.\n"
