@@ -377,7 +377,33 @@ def sokbo_watch_loop(spec: str, every: int) -> None:
 #   로그인: POST {주소}/user/login {hasLogined, loginName, loginPwd, defLanguage} → data.token (+ JSESSIONID 쿠키)
 #   값    : POST {주소}/monitorTrend/getOpcTagValueInRedis (헤더 Token) — 보내는 형식은 시험(--mms-test)으로 찾아 저장
 #   아이디·비밀번호는 서버 PC의 data/mms.json 에만 저장 (Windows: 그 PC·그 사용자만 풀 수 있게 암호화)
+# 2026-12-15 MMS 리뉴얼 → IMOM (주소 경로 /imom/) — 현장 HAR 구조 보고서로 확인 (비밀번호·토큰 값은 보지 않음)
+#   로그인 1: POST {서버}/leapower-user/w/accountMains/preLogin {loginName, passWord} → data.children[].accountName
+#   로그인 2: POST {서버}/login {accountName, password} → data.token · data.currentOrgId (+ 세션 쿠키)
+#   값     : POST {서버}/imom-business-datacenter/w/fetchData/realTimeByCode [{orgId, tagCode}, …] → data[{tagCode, value}]
+#   태그 이름 꼴은 이전과 같음 (NO7_DCS.K7.… 형식) → 매칭표 그대로 사용 가능 (추정 — MMS시험.bat로 확인)
+#   로그인 뒤 요청에 붙이는 인증(쿠키만 / token 머리글 / Bearer)은 HAR에서 확인되지 않아 시험으로 찾아 저장 (IMOM_AUTH)
 # ---------------------------------------------------------------------------
+IMOM_AUTH = ("cookie", "token", "bearer")
+IMOM_OK = ("SUCCESS", "OK", "200", "TRUE")
+
+
+def mms_is_imom(c: dict) -> bool:
+    return c.get("kind") == "imom" or "/imom" in urlparse(str(c.get("url") or "")).path.lower()
+
+
+def imom_ok(j) -> bool:
+    return isinstance(j, dict) and str(j.get("status", "")).upper() in IMOM_OK
+
+
+def imom_err(j) -> str:
+    if not isinstance(j, dict):
+        return "응답 형식이 다름"
+    e = j.get("errors") or []
+    m = e[0].get("errmsg") if e and isinstance(e[0], dict) else None
+    return str(m or j.get("msg") or j.get("message") or j.get("status") or "알 수 없음")[:160]
+
+
 MMS_DEFAULT_URL = ""   # 주소는 저장소에 두지 않음 — MMS설정.bat 에서 입력 (예: http://서버주소/mms-web)
 MMS_MAP_NAME = "MMS_매칭표.xlsx"
 MMS = {"on": False, "ok": None, "err": "", "last": None, "every": 0, "fmt": "", "tags": 0, "got": 0, "items": 0, "skip": 0, "map": ""}
@@ -479,18 +505,34 @@ class MMSClient:
         self.c, self.url = c, c.get("url", MMS_DEFAULT_URL).rstrip("/")
         self.op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
         self.token = None
+        self.imom = mms_is_imom(c)                       # 리뉴얼된 MMS (IMOM)
+        u = urlparse(self.url)
+        self.root = f"{u.scheme}://{u.netloc}"           # IMOM API는 서버 주소 바로 아래 (/imom 화면 경로와 다름)
+        self.auth = c.get("auth") if c.get("auth") in IMOM_AUTH else "cookie"
+        self.org, self.accounts = None, []
 
     def _post(self, path: str, body):
         import urllib.error
         import urllib.request
         h = {"Content-Type": "application/json;charset=UTF-8", "Accept": "*/*", "X-Requested-With": "XMLHttpRequest"}
-        if self.token:
+        if self.imom:
+            h["Accept"] = "application/json, text/plain, */*"
+            h["i18n-lang"] = self.c.get("lang") or "en-US"
+            if self.c.get("term", "PC"):
+                h["terminal-type"] = self.c.get("term", "PC")
+            if self.token and self.auth == "token":
+                h["token"] = self.token
+            elif self.token and self.auth == "bearer":
+                h["Authorization"] = "Bearer " + self.token
+        elif self.token:
             h["Token"] = self.token
-        req = urllib.request.Request(self.url + path, data=json.dumps(body, ensure_ascii=False).encode("utf-8"), headers=h, method="POST")
+        req = urllib.request.Request((self.root if self.imom else self.url) + path, data=json.dumps(body, ensure_ascii=False).encode("utf-8"), headers=h, method="POST")
         try:
             with self.op.open(req, timeout=15) as r:
                 txt = r.read().decode("utf-8", "replace")
         except urllib.error.HTTPError as e:
+            if self.imom and e.code == 401:
+                raise MMSError(f"MMS 로그인이 풀렸거나 인증 방식이 다릅니다 (HTTP 401 · {path})") from None
             raise MMSError(f"MMS 응답 오류 HTTP {e.code} ({path})") from None
         except (urllib.error.URLError, OSError) as e:
             raise MMSError(f"MMS에 접속하지 못했습니다: {getattr(e, 'reason', e)}") from None
@@ -506,6 +548,8 @@ class MMSClient:
             pw = hashlib.md5(pw.encode("utf-8")).hexdigest()
         # pwHash "raw": 브라우저가 보내는 loginPwd 값을 그대로 저장해 둔 경우 — 변환 없이 보냄
         self.token = None
+        if self.imom:
+            return self._login_imom(pw)
         body = {"hasLogined": False, "loginName": self.c.get("user", ""), "loginPwd": pw, "defLanguage": 2}
         j = self._post("/user/login", body)
         if mms_already(j):
@@ -520,8 +564,36 @@ class MMSClient:
             raise MMSError("MMS 로그인 응답에 token이 없습니다")
         self.token = tok
 
+    def _login_imom(self, pw: str) -> None:
+        """IMOM 2단계 로그인: preLogin(로그인 이름 → 계정 목록) → /login(계정 이름) → token · 조직 번호"""
+        user = self.c.get("user", "")
+        j = self._post("/leapower-user/w/accountMains/preLogin", {"loginName": user, "passWord": pw})
+        if not imom_ok(j):
+            raise MMSError(f"MMS 로그인 실패 (1단계 · 아이디·비밀번호 확인): {imom_err(j)}")
+        d = j.get("data") if isinstance(j.get("data"), dict) else {}
+        self.accounts = [str(x.get("accountName")) for x in d.get("children") or [] if isinstance(x, dict) and x.get("accountName")]
+        acc = self.c.get("account") if self.c.get("account") in self.accounts else (self.accounts[0] if self.accounts else str(d.get("accountName") or user))
+        j = self._post("/login", {"accountName": acc, "password": pw})
+        if not imom_ok(j):
+            raise MMSError(f"MMS 로그인 실패 (2단계 · 계정 {len(self.accounts)}개 중 선택): {imom_err(j)}")
+        d = j.get("data") if isinstance(j.get("data"), dict) else {}
+        self.token = d.get("token")
+        self.org = d.get("currentOrgId") or self.c.get("orgId")
+        if not self.org:
+            raise MMSError("MMS 로그인 응답에 조직 번호(currentOrgId)가 없습니다")
+
     def values(self, tags: list, fmt: str) -> dict:
         out = {}
+        if self.imom:
+            if fmt in IMOM_AUTH:
+                self.auth = fmt
+            for i in range(0, len(tags), 300):
+                part = tags[i:i + 300]
+                j = self._post("/imom-business-datacenter/w/fetchData/realTimeByCode", [{"orgId": str(self.org), "tagCode": t} for t in part])
+                if not imom_ok(j):
+                    raise MMSError(f"MMS 값 요청 실패: {imom_err(j)}")
+                out.update(mms_extract(j, part))
+            return out
         for i in range(0, len(tags), 200):
             part = tags[i:i + 200]
             out.update(mms_extract(self._post("/monitorTrend/getOpcTagValueInRedis", MMS_FORMATS[fmt](part)), part))
@@ -642,7 +714,7 @@ def mms_map_load(path: Path) -> list:
 def mms_probe(cl: MMSClient, tags: list):
     """보내는 형식을 하나씩 시험 → 값이 가장 많이 온 형식"""
     best, res = None, {}
-    for f in MMS_FORMATS:
+    for f in (IMOM_AUTH if cl.imom else MMS_FORMATS):
         try:
             v = cl.values(tags[:30], f)
         except MMSError as e:
@@ -783,10 +855,10 @@ def mms_loop(map_path: Path, every: int) -> None:
                 cl = MMSClient(c)
                 relogin(cl)
             fmt = c.get("fmt")
-            if fmt not in MMS_FORMATS:
+            if fmt not in (IMOM_AUTH if cl.imom else MMS_FORMATS):
                 fmt, res = mms_probe(cl, sorted({t for it in items for t in it[2]}))
                 if not fmt:
-                    raise MMSError(f"값 요청 형식을 찾지 못했습니다 ({res}) — 화면 F12의 getOpcTagValueInRedis Payload 형식이 필요합니다")
+                    raise MMSError(f"값 요청 형식을 찾지 못했습니다 ({res}) — " + ("MMS시험.bat 결과를 확인하세요 (IMOM)" if cl.imom else "화면 F12의 getOpcTagValueInRedis Payload 형식이 필요합니다"))
                 c["fmt"] = fmt
                 mms_cfg_write(c)
             try:
@@ -843,12 +915,25 @@ def mms_setup() -> None:
     if not user or not pw:
         sys.exit("아이디와 비밀번호가 필요합니다.")
     c = {"url": url.rstrip("/"), "user": user, "password": pw, "pwHash": "plain"}
+    if mms_is_imom(c):
+        c["kind"] = "imom"
+        print("  ※ 리뉴얼된 MMS(IMOM)로 보고 IMOM 방식으로 로그인합니다. 비밀번호를 여러 번 틀리면 계정이 잠길 수 있습니다.")
     tries = 0
     while True:
         tries += 1
         print("로그인 시험 중…")
         try:
-            MMSClient(c).login(force=False)
+            cl0 = MMSClient(c)
+            cl0.login(force=False)
+            if cl0.imom and cl0.accounts:
+                if len(cl0.accounts) > 1:
+                    print("  이 아이디의 MMS 계정이 여러 개입니다:")
+                    for i, x in enumerate(cl0.accounts, 1):
+                        print(f"   {i}) {x}")
+                    k = input("  쓸 계정 번호 [1]: ").strip() or "1"
+                    c["account"] = cl0.accounts[int(k) - 1] if k.isdigit() and 1 <= int(k) <= len(cl0.accounts) else cl0.accounts[0]
+                else:
+                    c["account"] = cl0.accounts[0]
             break
         except MMSAlready:
             print("  ✓ 아이디·비밀번호는 맞습니다. 다만 이 계정이 이미 다른 곳(브라우저 등)에서 로그인되어 있습니다.")
@@ -864,6 +949,15 @@ def mms_setup() -> None:
                 print(f"  ✗ {e}")
         except MMSError as e:
             print(f"  ✗ {e}")
+        if c.get("kind") == "imom":
+            if tries >= 2:
+                sys.exit("2번 실패해 멈춥니다 (계정 잠김 방지). 저장하지 않았습니다.\n  브라우저에서 같은 아이디·비밀번호로 IMOM 로그인이 되는지 먼저 확인하세요.")
+            print("   1) 아이디·비밀번호 다시 입력 (오타·한/영)   0) 끝내기")
+            if input("  선택: ").strip() != "1":
+                sys.exit("저장하지 않았습니다.")
+            c["user"] = input("  MMS 아이디: ").strip() or c["user"]
+            c.update(password=getpass.getpass("  MMS 비밀번호: "), pwHash="plain")
+            continue
         if tries >= 3:
             sys.exit("3번 실패해 멈춥니다 (계정 잠김 방지). 저장하지 않았습니다. 아래 확인 후 다시 실행하세요.\n"
                      "  브라우저에서 MMS 로그인 → F12 Network → login → Payload의 loginPwd 값이\n"
@@ -1252,7 +1346,8 @@ def mms_api_scan(folder: Path) -> str:
             k = (str(rq.get("method") or "GET"), u.path)
             pd = rq.get("postData") or {}
             body = _api_json(pd.get("text")) if pd.get("text") else ({str(x.get("name")): x.get("value") for x in pd.get("params") or [] if isinstance(x, dict)} or None)
-            hd = sorted({str(h.get("name")) for h in rq.get("headers") or [] if isinstance(h, dict) and not str(h.get("name", "")).startswith(":")})
+            hd = sorted({str(h.get("name")) + (f"={str(h.get('value'))[:40]}" if str(h.get("name", "")).lower() in ("terminal-type", "i18n-lang", "x-requested-with") else "")
+                         for h in rq.get("headers") or [] if isinstance(h, dict) and not str(h.get("name", "")).startswith(":")})
             r = seen.get(k)
             if r is None:
                 r = seen[k] = {"n": 0, "files": set(), "q": sorted(parse_qs(u.query).keys()), "hd": hd, "ctype": next((str(h.get("value")) for h in rq.get("headers") or [] if str(h.get("name", "")).lower() == "content-type"), ""),
@@ -1458,13 +1553,13 @@ def mms_test(map_path: Path) -> None:
             sys.exit("  상태가 ‘매칭’인 줄이 없습니다.")
         cl = MMSClient(c)
         cl.login()
-        print("  ✓ 로그인 (※ 같은 계정으로 브라우저에서 MMS를 보고 있었다면 그쪽 로그인이 끊길 수 있습니다)")
+        print("  ✓ 로그인" + (f" (IMOM · 계정 {len(cl.accounts)}개 · 조직 번호 받음)" if cl.imom else " (※ 같은 계정으로 브라우저에서 MMS를 보고 있었다면 그쪽 로그인이 끊길 수 있습니다)"))
         tags = sorted({t for it in items for t in it[2]})
         fmt, res = mms_probe(cl, tags)
         for f, n in res.items():
             print(f"    형식 {f:12s}: {n if isinstance(n, int) else '오류 — ' + n}")
         if not fmt:
-            sys.exit("  ✗ 값이 오는 형식을 찾지 못했습니다. F12 → getOpcTagValueInRedis → Payload·Preview 형식을 알려 주세요.")
+            sys.exit("  ✗ 값이 오는 형식을 찾지 못했습니다. " + ("IMOM: 위 오류 내용과 MMS구조분석 보고서(최신)를 보내 주세요." if cl.imom else "F12 → getOpcTagValueInRedis → Payload·Preview 형식을 알려 주세요."))
         c["fmt"] = fmt
         mms_cfg_write(c)
         r = mms_once(cl, items, fmt)
