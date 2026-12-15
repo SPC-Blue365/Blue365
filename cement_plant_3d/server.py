@@ -384,7 +384,9 @@ def sokbo_watch_loop(spec: str, every: int) -> None:
 #   태그 이름 꼴은 이전과 같음 (NO7_DCS.K7.… 형식) → 매칭표 그대로 사용 가능 (추정 — MMS시험.bat로 확인)
 #   로그인 뒤 요청에 붙이는 인증(쿠키만 / token 머리글 / Bearer)은 HAR에서 확인되지 않아 시험으로 찾아 저장 (IMOM_AUTH)
 # ---------------------------------------------------------------------------
-IMOM_AUTH = ("cookie", "token", "bearer")
+IMOM_AUTH = ("cookie", "xauth", "token", "bearer")   # IMOM 화면 코드: 세션 쿠키 + (있으면) X-Auth-Token 머리글
+IMOM_TERM = "WEB"          # IMOM 화면 코드(js/common/util.js AJAX_POST)가 보내는 terminal-type 값 (사실, 2026-12-15 확인)
+IMOM_ALREADY = "sys_errormsg_common_20013"   # ‘이미 로그인된 계정’ → 화면은 확인 후 force:true 로 다시 /login
 IMOM_OK = ("SUCCESS", "OK", "200", "TRUE")
 
 
@@ -398,7 +400,12 @@ def imom_ok(j) -> bool:
 
 IMOM_MSG_KO = (("锁", "계정 잠김 — 전산 담당에 잠금 해제 요청"), ("冻结", "계정 정지"), ("用户名或密码", "아이디 또는 비밀번호 틀림"),
                ("密码错误", "비밀번호 틀림"), ("不存在", "없는 아이디"), ("验证码", "인증 문자 필요"),
-               ("过期", "기간 만료"), ("禁用", "사용 중지된 계정"), ("已登录", "이미 다른 곳에서 로그인됨"))
+               ("过期", "기간 만료"), ("禁用", "사용 중지된 계정"), ("已登录", "이미 다른 곳에서 로그인됨"), ("20013", "이미 다른 곳에서 로그인됨"))
+
+
+def imom_code(j) -> str:
+    e = j.get("errors") if isinstance(j, dict) else None
+    return str(e[0].get("errcode") or "") if e and isinstance(e[0], dict) else ""
 
 
 def imom_err(j) -> str:
@@ -530,11 +537,13 @@ class MMSClient:
         if self.imom:
             h["Accept"] = "application/json, text/plain, */*"
             h["i18n-lang"] = self.c.get("lang") or "en-US"
-            if self.c.get("term", "PC"):
-                h["terminal-type"] = self.c.get("term", "PC")
+            h["terminal-type"] = self.c.get("term") or IMOM_TERM
+            h["Accept-Language"] = self.c.get("lang") or "en-US"
             h["Origin"] = self.root                                  # 브라우저와 같게 (서버가 출처를 볼 수 있음)
             h["Referer"] = self.root + "/imom/index.html"
-            if self.token and self.auth == "token":
+            if self.token and self.auth == "xauth":
+                h["X-Auth-Token"] = self.token
+            elif self.token and self.auth == "token":
                 h["token"] = self.token
             elif self.token and self.auth == "bearer":
                 h["Authorization"] = "Bearer " + self.token
@@ -563,7 +572,7 @@ class MMSClient:
         # pwHash "raw": 브라우저가 보내는 loginPwd 값을 그대로 저장해 둔 경우 — 변환 없이 보냄
         self.token = None
         if self.imom:
-            return self._login_imom(pw)
+            return self._login_imom(pw, force)
         body = {"hasLogined": False, "loginName": self.c.get("user", ""), "loginPwd": pw, "defLanguage": 2}
         j = self._post("/user/login", body)
         if mms_already(j):
@@ -578,7 +587,7 @@ class MMSClient:
             raise MMSError("MMS 로그인 응답에 token이 없습니다")
         self.token = tok
 
-    def _login_imom(self, pw: str) -> None:
+    def _login_imom(self, pw: str, force: bool = True) -> None:
         """IMOM 2단계 로그인: preLogin(로그인 이름 → 계정 목록) → /login(계정 이름) → token · 조직 번호"""
         user = self.c.get("user", "")
         j = self._post("/leapower-user/w/accountMains/preLogin", {"loginName": user, "passWord": pw})
@@ -588,6 +597,10 @@ class MMSClient:
         self.accounts = [str(x.get("accountName")) for x in d.get("children") or [] if isinstance(x, dict) and x.get("accountName")]
         acc = self.c.get("account") if self.c.get("account") in self.accounts else (self.accounts[0] if self.accounts else str(d.get("accountName") or user))
         j = self._post("/login", {"accountName": acc, "password": pw})
+        if not imom_ok(j) and imom_code(j) == IMOM_ALREADY:
+            if not force:
+                raise MMSAlready("이 MMS 계정이 이미 다른 곳(브라우저 등)에서 로그인되어 있습니다")
+            j = self._post("/login", {"force": True, "accountName": acc, "password": pw})   # 화면의 ‘확인’과 같음
         if not imom_ok(j):
             raise MMSError(f"MMS 로그인 실패 (2단계 · 1단계 아이디·비밀번호는 통과 · 계정 {len(self.accounts)}개) — MMS 서버 답: “{imom_err(j)}”")
         d = j.get("data") if isinstance(j.get("data"), dict) else {}
@@ -1007,11 +1020,11 @@ def mms_setup() -> None:
                 print("    ① 같은 계정이 브라우저에서 로그인 중이면 MMS가 막을 수 있음 → 브라우저 IMOM 로그아웃 후 다시 시험")
                 print("    ② 브라우저 F12 → Network → 목록에서 ‘login’ 클릭 → Headers → Request Headers 의")
                 print("       terminal-type · i18n-lang 값 확인 (비밀값 아님 — 지금 값: "
-                      f"terminal-type={c.get('term', 'PC')} · i18n-lang={c.get('lang') or 'en-US'})")
+                      f"terminal-type={c.get('term') or IMOM_TERM} · i18n-lang={c.get('lang') or 'en-US'})")
                 print("   1) 브라우저 로그아웃 후 같은 값으로 다시 시험   2) terminal-type·i18n-lang 값 입력 후 다시 시험   0) 끝내기")
                 ch = input("  선택: ").strip()
                 if ch == "2":
-                    c["term"] = input(f"  terminal-type 값 [{c.get('term', 'PC')}]: ").strip() or c.get("term", "PC")
+                    c["term"] = input(f"  terminal-type 값 [{c.get('term') or IMOM_TERM}]: ").strip() or c.get("term") or IMOM_TERM
                     c["lang"] = input(f"  i18n-lang 값 [{c.get('lang') or 'en-US'}]: ").strip() or c.get("lang") or "en-US"
                 elif ch != "1":
                     sys.exit("저장하지 않았습니다.")

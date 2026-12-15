@@ -88,7 +88,8 @@ MMS가 **IMOM**(새 웹 시스템, 주소 경로 `/imom/`)으로 바뀌었습니
 - **로그인 2단계** (사실 — 보고서): ① `leapower-user/w/accountMains/preLogin` (아이디·비밀번호) → 계정 목록 ② `/login` (계정·비밀번호) → 토큰·조직 번호. 계정이 여러 개면 MMS설정.bat에서 번호로 고름.
 - **값 읽기** (사실 — 보고서): `imom-business-datacenter/w/fetchData/realTimeByCode`에 `[{orgId, tagCode}]` 목록(한 번에 300개씩) → `{tagCode, value, time}`.
 - **인증 전달 방식** (추정 — 보고서에서 쿠키·토큰 머리글이 지워져 있어 미확인): 쿠키 / `token` 머리글 / `Authorization: Bearer` 3가지를 MMS시험.bat이 차례로 시험해 되는 방식을 저장.
-- `terminal-type` 머리글은 `PC`로 보냄 (추정). 값이 안 오면 크롬 F12 → Network → `realTimeByCode` 요청의 Request Headers에서 `terminal-type`·`i18n-lang` 값을 확인해 알려 주면 맞춤(비밀값 아님).
+- **`terminal-type: WEB`** · `i18n-lang`/`Accept-Language: en-US` (사실 — IMOM 공개 화면 코드 `js/common/util.js`, 2026-12-15 확인. 처음엔 `PC`로 추정해 2단계 로그인이 실패했음). 인증 머리글 후보에 `X-Auth-Token` 추가.
+- **‘이미 로그인된 계정’** (오류 코드 `sys_errormsg_common_20013`): 화면처럼 `force: true`로 다시 로그인 — 브라우저의 같은 계정 로그인이 끊김. MMS설정에서는 y/N으로 물어봄. **Blue365 전용 MMS 계정 권장**.
 - **태그 이름 모양이 이전 MMS와 같음** (사실 — 글자 모양 `AA9_AAA.A9.A9AAAA_99`) → 기존 `MMS_매칭표.xlsx` 재사용 가능성 높음 (추정 — 실제 태그 이름 일치는 MMS시험.bat의 ‘값이 안 온 태그’로 확인).
 - 이전 MMS 주소(`/imom` 없음)를 저장해 두면 예전 방식(`/user/login`)으로 그대로 동작.
 
