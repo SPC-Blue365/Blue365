@@ -532,6 +532,8 @@ class MMSClient:
             h["i18n-lang"] = self.c.get("lang") or "en-US"
             if self.c.get("term", "PC"):
                 h["terminal-type"] = self.c.get("term", "PC")
+            h["Origin"] = self.root                                  # 브라우저와 같게 (서버가 출처를 볼 수 있음)
+            h["Referer"] = self.root + "/imom/index.html"
             if self.token and self.auth == "token":
                 h["token"] = self.token
             elif self.token and self.auth == "bearer":
@@ -963,7 +965,7 @@ def mms_setup() -> None:
         print(f"  ※ 로그인 아이디: {user}  ← 새 MMS(IMOM) 로그인 화면에 넣는 아이디와 대소문자·점(.)까지 같은지 확인")
         if old.get("user") and user == old.get("user") and old.get("kind") != "imom":
             print("    (예전 MMS 아이디를 그대로 쓰고 있습니다 — 새 MMS 아이디가 다르면 끝내고 다시 실행)")
-    tries = 0
+    tries, last = 0, ""
     while True:
         tries += 1
         print("로그인 시험 중…")
@@ -992,13 +994,30 @@ def mms_setup() -> None:
                 break
             except MMSError as e:
                 print(f"  ✗ {e}")
+                last = str(e)
         except MMSError as e:
             print(f"  ✗ {e}")
+            last = str(e)
         if c.get("kind") == "imom":
             if tries >= 2:
                 sys.exit("2번 실패해 멈춥니다 (계정 잠김 방지). 저장하지 않았습니다.\n  브라우저에서 같은 아이디·비밀번호로 IMOM 로그인이 되는지 먼저 확인하세요.")
+            step2 = "2단계" in last
+            if step2:
+                print("  ※ 1단계(아이디·비밀번호)는 통과했습니다 → 비밀번호 문제가 아니라 로그인 요청 모양 차이로 보입니다.")
+                print("    ① 같은 계정이 브라우저에서 로그인 중이면 MMS가 막을 수 있음 → 브라우저 IMOM 로그아웃 후 다시 시험")
+                print("    ② 브라우저 F12 → Network → 목록에서 ‘login’ 클릭 → Headers → Request Headers 의")
+                print("       terminal-type · i18n-lang 값 확인 (비밀값 아님 — 지금 값: "
+                      f"terminal-type={c.get('term', 'PC')} · i18n-lang={c.get('lang') or 'en-US'})")
+                print("   1) 브라우저 로그아웃 후 같은 값으로 다시 시험   2) terminal-type·i18n-lang 값 입력 후 다시 시험   0) 끝내기")
+                ch = input("  선택: ").strip()
+                if ch == "2":
+                    c["term"] = input(f"  terminal-type 값 [{c.get('term', 'PC')}]: ").strip() or c.get("term", "PC")
+                    c["lang"] = input(f"  i18n-lang 값 [{c.get('lang') or 'en-US'}]: ").strip() or c.get("lang") or "en-US"
+                elif ch != "1":
+                    sys.exit("저장하지 않았습니다.")
+                continue
             print("  확인할 것: ① 한/영 ‘영문’ · Caps Lock 꺼짐 ② 브라우저 ‘저장된 비밀번호’ 자동 입력이 아니라 직접 타이핑해서 로그인되는지")
-            print("            (크롬 시크릿 창 Ctrl+Shift+N 에서 직접 입력해 보면 확실) ③ 아이디 대소문자·점(.)")
+            print("            (로그인 칸을 지우고 직접 입력) ③ 아이디 대소문자·점(.)")
             print("   1) 아이디·비밀번호 다시 입력 (비밀번호 칸에 v → 보이게 입력)   0) 끝내기")
             if input("  선택: ").strip() != "1":
                 sys.exit("저장하지 않았습니다.")
