@@ -833,6 +833,8 @@ def mms_setup() -> None:
     except MMSError:
         pass
     url = input(f"MMS 주소 (예: http://서버주소/mms-web){' [' + old['url'] + ']' if old.get('url') else ''}: ").strip() or old.get("url", "")
+    url = re.sub(r"(#.*|\?.*)$", "", url.strip())          # 브라우저 주소창을 그대로 붙여 넣어도 됨 (#/… · ?… 떼기)
+    url = re.sub(r"/(index\.html?|login\.html?)$", "", url, flags=re.I).rstrip("/")
     if not re.match(r"https?://", url):
         sys.exit("MMS 주소는 http:// 로 시작해야 합니다 (브라우저 주소창의 #/ 앞부분, 예: http://서버주소/mms-web).")
     user = input(f"MMS 아이디{' [' + old['user'] + ']' if old.get('user') else ''}: ").strip() or old.get("user", "")
@@ -1112,6 +1114,211 @@ MMS_PATHS = {"map": ROOT / MMS_MAP_NAME, "har": ROOT / "MMS태그추출"}
 MMSTAG = {"last": None}
 MMSTAG_LOCK = threading.Lock()
 MMS_EQ_PAIR = re.compile(r"^(K|PH|RM|CML|RS)([67])(\d?)$")
+
+
+# ---------------------------------------------------------------------------
+# MMS 구조 분석 (2026-12-15, MMS 리뉴얼 대응) — HAR에서 ‘API 주소·보내는 모양·받는 모양’만 뽑은 보고서
+#   MMS에 접속하지 않음. 비밀번호·토큰·쿠키·실제 태그 이름·값은 보고서에 넣지 않음 (글자 모양만: 영문→A, 숫자→9, 한글·한자→가)
+#   보고서(MMS_API_구조_날짜.txt)는 개발 담당에게 보내도 되는 내용만 담음. HAR 파일은 확인 후 지우기
+# ---------------------------------------------------------------------------
+MMS_API_SECRET = re.compile(r"pass|pwd|token|auth|cookie|session|secret|sign|key|ticket|captcha|credential|jwt", re.I)
+MMS_API_STATIC = re.compile(r"\.(js|css|png|jpe?g|gif|svg|ico|woff2?|ttf|eot|map|html?|mp4|flv|webp)(\?|$)", re.I)
+
+
+def _api_shape(s: str, n: int = 24) -> str:
+    """글자 모양만: 영문 A · 숫자 9 · 한글/한자 가 · 기호는 그대로 (실제 이름은 남기지 않음)"""
+    out = []
+    for ch in s[:n]:
+        if ch.isascii() and ch.isalpha():
+            out.append("A")
+        elif ch.isdigit():
+            out.append("9")
+        elif ord(ch) > 0x2E80:
+            out.append("가")
+        else:
+            out.append(ch)
+    return "".join(out) + ("…" if len(s) > n else "")
+
+
+def _api_leaf(k: str, v):
+    if v is None:
+        return "null"
+    if isinstance(v, bool):
+        return "참/거짓"
+    if isinstance(v, (int, float)):
+        return "<숫자>"
+    s = str(v)
+    if MMS_API_SECRET.search(k or ""):
+        kind = "32자리 16진수(MD5로 보임)" if re.fullmatch(r"[0-9a-fA-F]{32}", s) else "64자리 16진수(SHA-256으로 보임)" if re.fullmatch(r"[0-9a-fA-F]{64}", s) else f"{len(s)}자"
+        return f"<숨김 · {kind}>"
+    if _mnum(s) is not None:
+        return "<숫자 글자>"
+    if re.fullmatch(r"\d{4}-\d\d-\d\d[ T]\d\d:\d\d(:\d\d)?(\.\d+)?Z?", s):
+        return "<날짜시각>"
+    return f"\"{_api_shape(s)}\""
+
+
+def _api_tree(x, k: str = "", depth: int = 0, lines=None, pad: str = "  "):
+    """JSON 구조를 들여쓴 줄로 (배열은 길이와 첫 항목만)"""
+    lines = [] if lines is None else lines
+    ind = pad * depth
+    if depth > 6:
+        lines.append(f"{ind}…")
+        return lines
+    if isinstance(x, dict):
+        for kk, vv in list(x.items())[:40]:
+            if isinstance(vv, (dict, list)):
+                lines.append(f"{ind}{kk}: {'{…}' if isinstance(vv, dict) else f'[배열 {len(vv)}개]'}")
+                _api_tree(vv, kk, depth + 1, lines, pad)
+            else:
+                lines.append(f"{ind}{kk}: {_api_leaf(kk, vv)}")
+        if len(x) > 40:
+            lines.append(f"{ind}… (키 {len(x) - 40}개 더)")
+    elif isinstance(x, list):
+        if x:
+            nums = sum(1 for v in x if isinstance(v, (int, float)) and not isinstance(v, bool))
+            if nums == len(x):
+                lines.append(f"{ind}(숫자 {nums}개)")
+            else:
+                lines.append(f"{ind}[첫 항목]")
+                _api_tree(x[0], k, depth + 1, lines, pad)
+    else:
+        lines.append(f"{ind}{_api_leaf(k, x)}")
+    return lines
+
+
+def _api_count_nums(x, depth: int = 0) -> int:
+    if depth > 8:
+        return 0
+    if isinstance(x, dict):
+        return sum(_api_count_nums(v, depth + 1) for v in x.values())
+    if isinstance(x, list):
+        return sum(_api_count_nums(v, depth + 1) for v in x)
+    return 1 if (isinstance(x, (int, float)) and not isinstance(x, bool)) or (isinstance(x, str) and _mnum(x) is not None) else 0
+
+
+def _api_json(txt):
+    if not isinstance(txt, str) or txt.strip()[:1] not in "[{":
+        return None
+    try:
+        return json.loads(txt)
+    except ValueError:
+        return None
+
+
+def mms_api_scan(folder: Path) -> str:
+    files = sorted(p for p in folder.iterdir() if p.is_file() and p.suffix.lower() == ".har")
+    if not files:
+        raise MMSError(f"{folder} 에 .har 파일이 없습니다")
+    seen, ws, order = {}, {}, []
+    for f in files:
+        try:
+            j = json.loads(f.read_bytes().decode("utf-8-sig", errors="replace"))
+            ents = j["log"]["entries"]
+        except (OSError, ValueError, KeyError, TypeError) as e:
+            raise MMSError(f"{f.name}: HAR로 읽지 못함 ({type(e).__name__})") from None
+        for e in ents:
+            rq, rs = e.get("request") or {}, e.get("response") or {}
+            u = urlparse(str(rq.get("url") or ""))
+            if MMS_API_STATIC.search(u.path) or u.scheme not in ("http", "https", "ws", "wss"):
+                continue
+            msgs = e.get("_webSocketMessages")
+            if msgs is not None or u.scheme in ("ws", "wss") or (rs.get("status") == 101):
+                w = ws.setdefault(u.path, {"n": 0, "send": None, "recv": None, "files": set()})
+                w["files"].add(f.stem)
+                for m in msgs or []:
+                    w["n"] += 1
+                    d = str(m.get("data") or "")
+                    body = d.split("\n\n", 1)[1].rstrip("\x00") if "\n\n" in d else d   # STOMP: 머리글 \n\n 본문
+                    head = d.split("\n", 1)[0][:20] if "\n\n" in d else ""
+                    jj = _api_json(body)
+                    hdr = [ln.split(":", 1) for ln in d.split("\n\n", 1)[0].split("\n")[1:12] if ":" in ln] if "\n\n" in d else []
+                    hdr = [f"{a}: " + ("<숨김>" if MMS_API_SECRET.search(a) else _api_shape(b, 60)) for a, b in hdr]   # STOMP 머리글 (destination 등) — 값은 모양만
+                    key = "send" if m.get("type") == "send" else "recv"
+                    if w[key] is None or (jj is not None and w[key][1] is None):
+                        w[key] = (head, jj, len(d), hdr)
+                continue
+            ct = (rs.get("content") or {})
+            rtxt = ct.get("text") or ""
+            if ct.get("encoding") == "base64":
+                try:
+                    rtxt = base64.b64decode(rtxt).decode("utf-8", errors="replace")
+                except ValueError:
+                    rtxt = ""
+            rj = _api_json(rtxt)
+            mtype = str(ct.get("mimeType") or "")
+            if rj is None and "json" not in mtype:
+                continue
+            k = (str(rq.get("method") or "GET"), u.path)
+            pd = rq.get("postData") or {}
+            body = _api_json(pd.get("text")) if pd.get("text") else ({str(x.get("name")): x.get("value") for x in pd.get("params") or [] if isinstance(x, dict)} or None)
+            hd = sorted({str(h.get("name")) for h in rq.get("headers") or [] if isinstance(h, dict) and not str(h.get("name", "")).startswith(":")})
+            r = seen.get(k)
+            if r is None:
+                r = seen[k] = {"n": 0, "files": set(), "q": sorted(parse_qs(u.query).keys()), "hd": hd, "ctype": next((str(h.get("value")) for h in rq.get("headers") or [] if str(h.get("name", "")).lower() == "content-type"), ""),
+                               "body": body, "raw": (pd.get("text") or "")[:0], "resp": rj, "status": rs.get("status"), "nums": _api_count_nums(rj), "host": f"{u.scheme}://{{주소}}"}
+                order.append(k)
+            r["n"] += 1
+            r["files"].add(f.stem)
+            nn = _api_count_nums(rj)
+            if nn > r["nums"]:       # 값이 가장 많이 든 응답을 예시로
+                r["resp"], r["nums"], r["body"] = rj, nn, body if body is not None else r["body"]
+    L = ["Blue365 · MMS API 구조 보고서 (비밀번호·토큰·쿠키·실제 태그 이름·값 없음 — 글자 모양만 표시)",
+         f"만든 때 {dt.datetime.now():%Y-%m-%d %H:%M} · HAR {len(files)}개: {', '.join(p.stem for p in files)}",
+         "표기: 영문→A · 숫자→9 · 한글/한자→가 · <숫자> = 숫자 값 · <숨김> = 비밀번호·토큰 등", ""]
+    login = [k for k in order if re.search(r"login|signin|auth", k[1], re.I)]
+    valq = sorted(order, key=lambda k: -seen[k]["nums"])[:5]
+    L.append("■ 요약")
+    L.append(f"  JSON 요청 {len(order)}종 · 웹소켓 {len(ws)}개")
+    L.append("  로그인으로 보이는 요청: " + (", ".join(f"{m} {p}" for m, p in login) or "없음 (로그인 화면부터 HAR을 저장했는지 확인)"))
+    L.append("  숫자 값이 많은 응답(값 요청 후보): " + ", ".join(f"{m} {p} ({seen[(m, p)]['nums']}개)" for m, p in valq if seen[(m, p)]["nums"]))
+    L.append("")
+    for k in sorted(order, key=lambda k: (k not in login, -seen[k]["nums"])):
+        r = seen[k]
+        L.append(f"■ {k[0]} {r['host']}{k[1]}   (HTTP {r['status']} · {r['n']}회 · 화면: {', '.join(sorted(r['files']))})")
+        if r["q"]:
+            L.append(f"  주소 뒤 ?항목: {', '.join(r['q'])} (값 숨김)")
+        L.append(f"  요청 머리글 이름: {', '.join(r['hd'])}" + (f"  · Content-Type: {r['ctype']}" if r["ctype"] else ""))
+        if r["body"] is not None:
+            L.append("  보내는 모양:")
+            L += ["    " + x for x in _api_tree(r["body"])[:60]]
+        L.append(f"  받는 모양 (숫자 값 {r['nums']}개):")
+        L += ["    " + x for x in _api_tree(r["resp"])[:80]]
+        L.append("")
+    for p, w in ws.items():
+        L.append(f"■ 웹소켓 {{주소}}{'/'.join(_api_shape(x, 40) if re.search(r'\d', x) else x for x in p.split('/'))}   (메시지 {w['n']}개 · 화면: {', '.join(sorted(w['files']))})")
+        for key, nm in (("send", "보낸 메시지"), ("recv", "받은 메시지")):
+            if w[key]:
+                head, jj, ln, hdr = w[key]
+                L.append(f"  {nm} 예시 ({ln}자{' · STOMP ' + head if head and re.fullmatch(r'[A-Z]+', head) else ''}):")
+                L += ["    " + x for x in hdr]
+                L += ["    " + x for x in (_api_tree(jj)[:60] if jj is not None else ["(JSON 아님)"])]
+        L.append("")
+    return "\n".join(L)
+
+
+def mms_api_cli(folder: Path) -> None:
+    print(f"MMS API 구조 분석 (MMS에 접속하지 않음) · 폴더 {folder}")
+    folder.mkdir(exist_ok=True)
+    try:
+        rep = mms_api_scan(folder)
+    except MMSError as e:
+        sys.exit(f"  ✗ {e}\n  사용법: 브라우저 F12 → Network → (Preserve log 켜기) → 로그인 → 값이 나오는 화면 열기 → 다운로드 아이콘(Export HAR) → 이 폴더에 저장")
+    out = folder / f"MMS_API_구조_{dt.datetime.now():%Y%m%d_%H%M}.txt"
+    out.write_text(rep, encoding="utf-8-sig")
+    print(rep[:1500] + ("\n…" if len(rep) > 1500 else ""))
+    print(f"\n  → 보고서: {out}")
+    print("  이 보고서에는 비밀번호·토큰·쿠키·실제 태그 이름·값이 없습니다. 이 파일만 보내 주세요.")
+    hars = [p for p in folder.iterdir() if p.suffix.lower() == ".har"]
+    print(f"  ※ HAR 파일 {len(hars)}개에는 로그인 정보(토큰·쿠키, 비밀번호가 들어갈 수도 있음)가 있습니다. 절대 보내지 마세요.")
+    try:
+        a = input("    HAR 파일을 지금 지울까요? (Y/n) ").strip().lower()
+    except EOFError:
+        a = "n"
+    if a in ("", "y", "yes", "ㅛ"):
+        for p in hars:
+            p.unlink()
+        print("    지웠습니다.")
 
 
 def mms_map_rows(path: Path) -> list:
@@ -3083,6 +3290,7 @@ def main() -> None:
     ap.add_argument("--mms-map", default=str(ROOT / MMS_MAP_NAME), help=f"매칭표 엑셀 (기본: 서버 폴더의 {MMS_MAP_NAME})")
     ap.add_argument("--mms-setup", action="store_true", help="MMS 주소·아이디·비밀번호 저장 (로그인 시험 후 저장)")
     ap.add_argument("--mms-test", action="store_true", help="MMS 로그인·값 요청 형식 시험 (서버는 켜지 않음)")
+    ap.add_argument("--mms-api", nargs="?", const=str(ROOT / "MMS구조분석"), default=None, help="HAR에서 MMS API 주소·요청·응답 모양만 뽑은 보고서 (MMS에 접속하지 않음, 비밀번호·토큰·태그 이름 없음, 기본 폴더: MMS구조분석)")
     ap.add_argument("--mms-har", nargs="?", const=str(ROOT / "MMS태그추출"), default=None, help="HAR·복사한 글자에서 MMS 태그 추출 → CSV (MMS에 접속하지 않음, 기본 폴더: MMS태그추출)")
     ap.add_argument("--weather-setup", action="store_true", help="날씨: 기상청(공공데이터포털) 인증키 저장 — 없으면 Open-Meteo(시범)")
     a = ap.parse_args()
@@ -3097,6 +3305,8 @@ def main() -> None:
     if a.mms_test:
         return mms_test(Path(a.mms_map))
     MMS_PATHS["map"] = Path(a.mms_map)
+    if a.mms_api:
+        return mms_api_cli(Path(a.mms_api))
     if a.mms_har:
         return mms_har_cli(Path(a.mms_har))
     if a.weather_setup:
