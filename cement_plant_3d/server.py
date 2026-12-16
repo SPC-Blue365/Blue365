@@ -425,7 +425,8 @@ def imom_err(j) -> str:
 
 MMS_DEFAULT_URL = ""   # 주소는 저장소에 두지 않음 — MMS설정.bat 에서 입력 (예: http://서버주소/mms-web)
 MMS_MAP_NAME = "MMS_매칭표.xlsx"
-MMS = {"on": False, "ok": None, "err": "", "last": None, "every": 0, "fmt": "", "tags": 0, "got": 0, "items": 0, "skip": 0, "map": ""}
+MMS = {"on": False, "ok": None, "err": "", "last": None, "every": 0, "fmt": "", "tags": 0, "got": 0, "items": 0, "skip": 0, "map": "",
+       "downSince": None, "alarmMin": 10, "outs": []}   # downSince: 끊기기 시작한 시각 · alarmMin: 이만큼 끊기면 알람 · outs: 최근 끊김 기록
 MMSV = {"t": None, "vals": {}}
 MMS_FORMATS = {
     "list": lambda tags: tags,
@@ -852,8 +853,55 @@ def mmsh_read(eid: str, key: str, d0: str, d1: str) -> dict:
     return {"eq": eid, "key": key, "from": a.isoformat(), "to": b.isoformat(), "step": step, "pts": pts}
 
 
+# ── MMS 연결 끊김 기록: data/mms_outages.jsonl (복구될 때 한 줄: 시작·끝·분·마지막 오류) ──
+MMS_OUT_KEEP = 20   # 화면에 보낼 최근 기록 수
+
+
+def mms_out_path() -> Path:
+    return STORE.dir / "mms_outages.jsonl"
+
+
+def mms_out_load() -> list:
+    try:
+        rows = [json.loads(x) for x in mms_out_path().read_text(encoding="utf-8").splitlines() if x.strip()]
+    except (OSError, ValueError):
+        return []
+    return [r for r in rows if isinstance(r, dict) and r.get("from")][-MMS_OUT_KEEP:]
+
+
+def mms_down(err: str) -> None:
+    """실패 1번: 끊김 시작 시각을 남기고, alarmMin 넘으면 서버 창에 한 번만 알림"""
+    now = dt.datetime.now()
+    if not MMS.get("downSince"):
+        MMS["downSince"] = MMSV["t"] or now.isoformat(timespec="seconds")   # 마지막으로 값이 들어온 때부터 끊긴 것으로 봄
+        MMS["alarmed"] = False
+    mins = (now - dt.datetime.fromisoformat(MMS["downSince"])).total_seconds() / 60
+    if mins >= MMS["alarmMin"] and not MMS.get("alarmed"):
+        MMS["alarmed"] = True
+        log(f"⚠ MMS 연결 끊김 {mins:.0f}분째 (마지막 수신 {MMSV['t'] or '없음'}) — {err}")
+
+
+def mms_up(now: str) -> None:
+    """값이 다시 들어옴: 알람 기준을 넘겼던 끊김이면 기록 파일에 한 줄 + 서버 창에 복구 알림"""
+    a = MMS.get("downSince")
+    MMS["downSince"] = None
+    if not a:
+        return
+    mins = (dt.datetime.fromisoformat(now) - dt.datetime.fromisoformat(a)).total_seconds() / 60
+    if mins < MMS["alarmMin"]:
+        return
+    row = {"from": a, "to": now, "min": round(mins), "err": str(MMS.get("err") or "")[:200]}
+    try:
+        with mms_out_path().open("a", encoding="utf-8") as f:
+            f.write(json.dumps(row, ensure_ascii=False) + "\n")
+    except OSError as e:
+        log(f"MMS 끊김 기록 저장 실패: {e}")
+    MMS["outs"] = (MMS["outs"] + [row])[-MMS_OUT_KEEP:]
+    log(f"✔ MMS 연결 복구 — {row['min']}분 끊김 ({a[5:16].replace('T', ' ')} ~ {now[5:16].replace('T', ' ')})")
+
+
 def mms_loop(map_path: Path, every: int) -> None:
-    MMS.update(on=True, every=every, map=map_path.name)
+    MMS.update(on=True, every=every, map=map_path.name, outs=mms_out_load())
     cl, items, mt = None, [], None
     logins = []
 
@@ -901,10 +949,12 @@ def mms_loop(map_path: Path, every: int) -> None:
             now = dt.datetime.now().isoformat(timespec="seconds")
             MMSV.update(t=now, vals=r["vals"])
             mmsh_add(r["vals"], dt.datetime.fromisoformat(now))
+            mms_up(now)
             MMS.update(ok=True, err="", last=now, fmt=fmt, tags=r["tags"], got=r["got"], items=r["items"], skip=len(items) - r["items"])
         except MMSKicked as e:
             log(f"MMS: {e}")
             MMS.update(ok=False, err=str(e), last=dt.datetime.now().isoformat(timespec="seconds"))
+            mms_down(str(e))
             cl = None
             time.sleep(max(0, 900 - every))
             logins.clear()
@@ -912,9 +962,11 @@ def mms_loop(map_path: Path, every: int) -> None:
             if str(e) != MMS.get("err"):
                 log(f"MMS: {e}")
             MMS.update(ok=False, err=str(e), last=dt.datetime.now().isoformat(timespec="seconds"))
+            mms_down(str(e))
         except Exception as e:  # noqa: BLE001 — 예상 못 한 오류도 서버는 계속
             log(f"MMS 오류: {e!r}")
-            MMS.update(ok=False, err=f"예상 못 한 오류: {e!r}")
+            MMS.update(ok=False, err=f"예상 못 한 오류: {e!r}", last=dt.datetime.now().isoformat(timespec="seconds"))
+            mms_down(MMS["err"])
             cl = None
         time.sleep(every)
 
@@ -2969,7 +3021,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {"app": "blue365", "version": m.get("version"), "meta": STORE.meta,
                                     "needKey": bool(KEY), "watch": bool(WATCH), "urls": TEAM_URLS, "auth": True, "page": page_build(), "cfg": settings_read()[1], "sokbo": sokbo_read()[1], "yard": yard_read()[1], "yardWatch": dict(YWATCH) if YWATCH["on"] else None,
                                     "sokboWatch": {k: SWATCH[k] for k in ("on", "folder", "every", "last", "ok", "err", "got")},
-                                    "mms": dict(MMS, t=MMSV["t"]) if MMS["on"] else None})
+                                    "mms": {**{k: v for k, v in MMS.items() if k != "alarmed"}, "t": MMSV["t"], "now": dt.datetime.now().isoformat(timespec="seconds")} if MMS["on"] else None})
         if path == "/api/settings":
             if not self._need("viewer"):
                 return
@@ -3028,7 +3080,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/mms":
             if not self._need("viewer"):
                 return
-            return self._send(200, {"t": MMSV["t"], "vals": MMSV["vals"], "ok": MMS["ok"], "err": MMS["err"]})
+            return self._send(200, {"t": MMSV["t"], "vals": MMSV["vals"], "ok": MMS["ok"], "err": MMS["err"], "downSince": MMS["downSince"]})
         if path == "/api/dataset":
             if not self._need("viewer"):
                 return
@@ -3461,6 +3513,7 @@ def main() -> None:
     ap.add_argument("--yard-watch", default="", help="원료 야드 재고 JSON 폴더. auto = 구글 드라이브의 ‘Blue365 원료재고’ 폴더")
     ap.add_argument("--mms", action="store_true", help="MMS(Manufacturing Monitor)에서 매칭표의 설비 값을 읽기 전용으로 가져옴")
     ap.add_argument("--mms-every", type=int, default=30, help="MMS 값 읽는 주기(초, 기본 30, 최소 10)")
+    ap.add_argument("--mms-alarm", type=int, default=10, help="MMS 값이 이 시간(분) 넘게 안 들어오면 끊김 알람 (기본 10, 최소 2)")
     ap.add_argument("--mms-map", default=str(ROOT / MMS_MAP_NAME), help=f"매칭표 엑셀 (기본: 서버 폴더의 {MMS_MAP_NAME})")
     ap.add_argument("--mms-setup", action="store_true", help="MMS 주소·아이디·비밀번호 저장 (로그인 시험 후 저장)")
     ap.add_argument("--mms-test", action="store_true", help="MMS 로그인·값 요청 형식 시험 (서버는 켜지 않음)")
@@ -3519,8 +3572,9 @@ def main() -> None:
     mms_txt = "사용 안 함"
     if a.mms:
         every = max(10, a.mms_every)
+        MMS["alarmMin"] = max(2, a.mms_alarm)
         threading.Thread(target=mms_loop, args=(Path(a.mms_map), every), daemon=True).start()
-        mms_txt = (f"{every}초마다 · 매칭표 {Path(a.mms_map).name}" + ("" if Path(a.mms_map).exists() else " (파일 없음!)")
+        mms_txt = (f"{every}초마다 · 끊김 알람 {MMS['alarmMin']}분 · 매칭표 {Path(a.mms_map).name}" + ("" if Path(a.mms_map).exists() else " (파일 없음!)")
                    + ("" if mms_cfg_path().exists() else "  ※ 아직 설정 안 됨: MMS설정.bat 먼저 실행"))
 
     srv = ThreadingHTTPServer((a.host, a.port), Handler)
