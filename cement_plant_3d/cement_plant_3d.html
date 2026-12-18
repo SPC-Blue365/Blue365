@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 </head>
 <body>
-<meta name="b365-build" content="2026-12-18 12:13">
+<meta name="b365-build" content="2026-12-18 12:18">
 <title>Blue365 공정 지도</title>
 <style>
 /* 레이아웃: 왼쪽 세로 메뉴 + 상단 바 + 전체 화면 3D 공정 지도 위에 흰 카드 오버레이 (Blue365 UI) */
@@ -702,7 +702,7 @@ table.ships td{vertical-align:top}table.ships tr.on td{background:var(--accent-s
     <div id="areaNav" style="max-height:300px"></div>
     <div class="grp" id="kilnGrp"><span>킬른 호기</span><button type="button" id="kilnToggle" aria-label="킬른 호기 접기" aria-expanded="true"><span data-ic="chevD"></span></button></div>
     <div id="kilnNav" style="max-height:300px;display:flex;flex-direction:column;gap:2px;overflow:hidden;transition:max-height .3s var(--ease)"></div>
-    <div class="side-foot"><div class="ver" id="verTxt" title="화면 파일 버전 (만든 시각)">버전 2026-12-18 12:13</div><button class="nav" type="button" id="collapseBtn" aria-label="메뉴 접기" title="메뉴 접기"><span data-ic="chevsL"></span><span id="collapseTxt">메뉴 접기</span></button></div>
+    <div class="side-foot"><div class="ver" id="verTxt" title="화면 파일 버전 (만든 시각)">버전 2026-12-18 12:18</div><button class="nav" type="button" id="collapseBtn" aria-label="메뉴 접기" title="메뉴 접기"><span data-ic="chevsL"></span><span id="collapseTxt">메뉴 접기</span></button></div>
   </aside>
 
   <div class="main">
@@ -1791,8 +1791,13 @@ function P(label,unit,v,lo,hi,dp,noise,o={}){return Object.assign({label,unit,v,
 const QA=(label,unit,dp,src,fld,o={})=>P(label,unit,0,null,null,dp,0,Object.assign({ana:1,src,fld,spc:1},o));
 /* MMS 전용 항목: 값은 MMS 실측에서만 옵니다 (없으면 '—', 가상값 없음) */
 const MO=(label,unit,dp,o={})=>P(label,unit,0,o.lo??null,o.hi??null,dp,0,Object.assign({mo:1},o));
+/* 가상값(실측 연결 없는 운전값) — 기본은 숨김: 값 ‘—’, 상태·알람 판정에서 뺌. 데이터 창에서 보기로 바꿀 수 있음 (이 PC만) */
+let VIRT_SHOW=false;try{VIRT_SHOW=localStorage.getItem('b365-virt')==='1';}catch(e){}
+const simP=p=>!!p&&!p.ana&&!p.mo&&!p.has&&!p.rl;
+const hideP=p=>!VIRT_SHOW&&simP(p);
 function pStatus(p){
   if(p.kid&&isStopped(E[p.kid]))return 'ok';
+  if(hideP(p))return 'ok';
   if((p.ana||p.mo)&&!p.has)return 'ok';
   if(p.lo==null&&p.hi==null)return 'ok';
   if((p.hi!=null&&p.v>p.hi)||(p.lo!=null&&p.v<p.lo))return 'bad';
@@ -2128,7 +2133,7 @@ const allParams=()=>EQ.flatMap(e=>Object.entries(e.params).map(([k,p])=>({e,k,p}
 allParams().forEach(({p})=>{let v=p.v;const h=[];for(let i=0;i<90;i++){v+= (p.base-v)*.15+gauss()*(p.noise||0);h.unshift(v);}h[h.length-1]=p.v;p.hist=h;p.prev=pStatus(p);});
 function eqStatus(e){if(isStopped(e))return 'stop';let s='ok';for(const p of Object.values(e.params)){const t=pStatus(p);if(RANK[t]>RANK[s])s=t;}return s;}
 
-const off=p=>((p.ana||p.mo)&&!p.has)||(p.kid&&isStopped(E[p.kid]));
+const off=p=>((p.ana||p.mo)&&!p.has)||hideP(p)||(p.kid&&isStopped(E[p.kid]));
 const fv=(p,dp=p.dp)=>off(p)?'—':nf(p.v,dp);
 const bw=p=>off(p)?0:clamp(p.v,0,100);
 const kilnEqs=()=>KILN_IDS.map(id=>E[id]);
@@ -3329,7 +3334,7 @@ document.addEventListener('keydown',ev=>{if(ev.key==='Escape'&&!$('#tvModal').hi
 function kvRows(e){
   let g=null;
   return Object.entries(e.params).filter(([k,p])=>!p.chem&&k!==e.bar).map(([k,p])=>{const s=pStatus(p);let h='';if(p.grp&&p.grp!==g){g=p.grp;h=`<div class="kvg">${g}</div>`;}
-    const src=p.ana?(p.has?`${p.kop?'운전일보':'QMS'} ${stamp(p.time)}`:p.kopOnly?(p.lastTs?`최근 14일 기록 없음 · 마지막 ${stamp(tsDate(p.lastTs))}`:'운전일보를 올리면 표시'):(p.lastTs?`최근 14일 시료 없음 · 마지막 ${stamp(tsDate(p.lastTs))}`:'QMS 시료 없음')):(p.has?(p.sok?`출하속보 ${sokAt()}`:p.yd?`재고현황 ${stamp(p.time)}`:`${p.mms?'MMS 실측':p.kop?'운전일보':'DCS'} ${stamp(p.time)}`):(p.mo?'MMS 연결 시 표시':''));
+    const src=p.ana?(p.has?`${p.kop?'운전일보':'QMS'} ${stamp(p.time)}`:p.kopOnly?(p.lastTs?`최근 14일 기록 없음 · 마지막 ${stamp(tsDate(p.lastTs))}`:'운전일보를 올리면 표시'):(p.lastTs?`최근 14일 시료 없음 · 마지막 ${stamp(tsDate(p.lastTs))}`:'QMS 시료 없음')):(p.has?(p.sok?`출하속보 ${sokAt()}`:p.yd?`재고현황 ${stamp(p.time)}`:`${p.mms?'MMS 실측':p.kop?'운전일보':'DCS'} ${stamp(p.time)}`):(p.mo?'MMS 연결 시 표시':hideP(p)?'실측 없음 (가상값 숨김)':simP(p)?'가상값':''));
     return h+`<div><dt><i class="s-${s}"></i>${p.label}</dt><dd class="num">${fv(p)}<small>${p.unit}</small>${p.lo!=null||p.hi!=null||src?`<span class="lim">${[p.lo!=null||p.hi!=null?limTxt(p):'',src].filter(Boolean).join(' · ')}</span>`:''}</dd></div>`;}).join('');
 }
 /* 소성 분위기 (킬른 운전일보) — 마지막 기록일·최근 30일·올해 */
@@ -3381,7 +3386,7 @@ function renderDetail(){
      <div class="dp-act"><button type="button" data-act="fly" aria-label="이 설비로 이동" data-tip="이 설비로 이동">${ic('target')}</button><button type="button" data-act="close" aria-label="닫기">${ic('x')}</button></div></div>
     <div class="dp-st"><span class="badge s-${stCls(e,s)}">${stName(e,s)}</span><span>${head}</span></div>
     <div class="barrow"><div class="bl"><span>${e.barLabel}</span><b class="num">${fv(bp,0)}%</b></div><div class="bar"><i class="s-${pStatus(bp)==='ok'?'act':pStatus(bp)}" style="width:${bw(bp)}%"></i></div></div>
-    ${off(pp)||isStopped(e)?`<div class="spark tvhit" data-tv="p:${e.id}:${e.primary}" role="button" tabindex="0" aria-label="${pp.label} 기간 그래프 열기"><div class="sh"><span>${pp.label}</span><b>${isStopped(e)?(heatUp(e)?'승온 중':'가동 중단'):pp.mo?'MMS 연결 시 표시':'최근 시료 없음'}</b></div></div>`:`<div class="spark tvhit" data-tv="p:${e.id}:${e.primary}" role="button" tabindex="0" aria-label="${pp.label} 기간 그래프 열기"><div class="sh"><span>${pp.label} · ${pp.has?(pp.sok?`출하속보 일별 ${new Set(pp.times.map(t=>+t)).size}일 · 24시 기준`:pp.yd?`재고현황 품위 · ${stamp(pp.time)}`:`${pp.mms?'MMS 실측':pp.kop?'운전일보':'QMS'} 최근 ${pp.hist.length}개 · ${stamp(pp.time)}`):'최근 2분 (가상)'}</span><b class="num">${nf(pp.v,pp.dp)} ${pp.unit}</b></div>${sparkSVG(pp)}</div>`}
+    ${off(pp)||isStopped(e)?`<div class="spark tvhit" data-tv="p:${e.id}:${e.primary}" role="button" tabindex="0" aria-label="${pp.label} 기간 그래프 열기"><div class="sh"><span>${pp.label}</span><b>${isStopped(e)?(heatUp(e)?'승온 중':'가동 중단'):pp.mo?'MMS 연결 시 표시':hideP(pp)?'실측 없음 (가상값 숨김)':'최근 시료 없음'}</b></div></div>`:`<div class="spark tvhit" data-tv="p:${e.id}:${e.primary}" role="button" tabindex="0" aria-label="${pp.label} 기간 그래프 열기"><div class="sh"><span>${pp.label} · ${pp.has?(pp.sok?`출하속보 일별 ${new Set(pp.times.map(t=>+t)).size}일 · 24시 기준`:pp.yd?`재고현황 품위 · ${stamp(pp.time)}`:`${pp.mms?'MMS 실측':pp.kop?'운전일보':'QMS'} 최근 ${pp.hist.length}개 · ${stamp(pp.time)}`):'최근 2분 (가상)'}</span><b class="num">${nf(pp.v,pp.dp)} ${pp.unit}</b></div>${sparkSVG(pp)}</div>`}
     <dl class="kv">${kvRows(e)}</dl>
     ${routeBlock(e)}${supplyBlock(e)}${yardBlock(e)}${portBlock(e)}
     ${e.kiln?atmBlock(e.id)+chemBlock(e.id):''}
@@ -3956,6 +3961,7 @@ function prodCard(L){
   const ps=ids.map(id=>[id,kilnPer(id,r)]).filter(x=>x[1]);
   const c={key,ic:'factory',l:'클링커 생산',vt:prodSrc(ids,r)==='가상',sel:{opts,val,aria:'클링커 생산 호기 선택'},u:'t/d'};
   if(!ps.length)return Object.assign(c,{v:'—',s:`${perTxt(r)} · 미래 기간`,tip:'아직 오지 않은 기간입니다.'});
+  if(c.vt&&!VIRT_SHOW)return Object.assign(c,{v:'—',vt:false,s:`${perTxt(r)} · 원료 투입량 실측 없음`,tip:'원료 투입량 실측(킬른 운전일보 또는 QMS 킬른 시트)이 없어 계산하지 않습니다. 데이터 창의 ‘가상 설비값 → 보기’를 누르면 가상값으로 볼 수 있습니다.'});
   const tpd=ps.reduce((a,x)=>a+x[1].tpd,0),des=ps.reduce((a,x)=>a+E[x[0]].cap*x[1].act/x[1].days,0),src=ps.some(x=>x[1].src==='DCS')?'DCS':'가상';
   if(!des)return Object.assign(c,{v:'0',d:'가동 중단',dc:'nt',s:`${perTxt(r)} · 설계 ${nf(ps.reduce((a,x)=>a+E[x[0]].cap,0))} t/d`,tip:'기간 내 가동 기록이 없습니다.'});
   return Object.assign(c,{v:nf(tpd),d:`${tpd>=des?'▲':'▼'} ${nf(Math.abs(tpd/des*100-100),1)}%`,dc:tpd>=des?'up':'dn',
@@ -3967,6 +3973,7 @@ function runCard(){
   const ids=val==='all'?kilnEqs().map(e=>e.id):[val];
   const ps=ids.map(id=>kilnPer(id,r)).filter(Boolean),c={key,ic:'flame',l:'킬른 가동률',vt:prodSrc(ids,r)==='가상',sel:{opts,val,aria:'킬른 가동률 호기 선택'},u:'%'};
   if(!ps.length)return Object.assign(c,{v:'—',s:`${perTxt(r)} · 미래 기간`,tip:'아직 오지 않은 기간입니다.'});
+  if(c.vt&&!VIRT_SHOW)return Object.assign(c,{v:'—',vt:false,s:`${perTxt(r)} · 원료 투입량 실측 없음`,tip:'원료 투입량 실측(킬른 운전일보 또는 QMS 킬른 시트)이 없어 계산하지 않습니다. 데이터 창의 ‘가상 설비값 → 보기’를 누르면 가상값으로 볼 수 있습니다.'});
   const hrs=ps.reduce((a,x)=>a+x.hrs,0),cal=ps.reduce((a,x)=>a+x.cal,0),rate=cal?hrs/cal*100:0,down=cal-hrs,rep=ps.reduce((a,x)=>a+x.repD,0)*24,src=ps.some(x=>x.src==='DCS')?'DCS':'가상';
   if(!cal)return Object.assign(c,{v:'—',d:'가동 중단',dc:'nt',s:`${perTxt(r)} · 기간 내내 가동 중단`,tip:'관리기준 설정의 정지 기간에 들어 있습니다.'});
   if(val!=='all'&&!hrs)return Object.assign(c,{v:'0',d:'가동 중단',dc:'nt',s:`${perTxt(r)} · ${src}`,tip:`${E[val].kiln}호 킬른은 기간 내 가동 기록이 없습니다.`});
@@ -4220,8 +4227,8 @@ let evTimer=0;
 /* 라인별 평균 소진(적재) 속도 t/h — 킬른 2기 가동 시 운영 용량 ÷ (PB_DAYS × 24), 가동 킬른 수에 비례 */
 function pbCons(L){const n=KILN_DEF.filter(d=>d.line===L&&!isStopped(E['K'+d.n])).length,cap=PB_DEF.find(d=>d.tab===L).cap;return Math.min(2,n)*cap/(PB_DAYS[L]*24)/2;}
 function stepSupply(){
-  SL_DEF.forEach(d=>{const e=E[d.id];e.params.stock.v=Math.round(d.cap*e.params.level.v/100);});   // 시멘트 사일로 저장량 = 용량 × 레벨
-  RS_DEF.forEach(d=>{const e=E[d.id];if(!mmsV(e.params.stock))e.params.stock.v=Math.round(d.cap*e.params.level.v/100);});   // 원료 사일로 저장량 = 용량 × 레벨 (6·7호는 MMS 저장량 TON이 오면 그 값)
+  SL_DEF.forEach(d=>{const e=E[d.id];e.params.stock.v=Math.round(d.cap*e.params.level.v/100);e.params.stock.rl=!!e.params.level.has;});   // 시멘트 사일로 저장량 = 용량 × 레벨
+  RS_DEF.forEach(d=>{const e=E[d.id];if(!mmsV(e.params.stock))e.params.stock.v=Math.round(d.cap*e.params.level.v/100);e.params.stock.rl=!!e.params.level.has;});   // 원료 사일로 저장량 = 용량 × 레벨 (6·7호는 MMS 저장량 TON이 오면 그 값)
   OSP_DEF.forEach(o=>{const e=E[o.id];e.params.out.v=o.pw.reduce((a,p)=>a+E[p].params.rate.v,0);e.params.stock.v=e.cap*e.params.fill.v/100;});
   ['A','B'].forEach(L=>{const ys=PB_DEF.filter(d=>d.tab===L).map(d=>E[d.id]);
     /* 현장 제공 (2026-11-25): 킬른 2기 모두 가동 시 한 야드를 다 쓰는 데 기존(4·5K) 약 3.5일, 신설(6·7K) 약 2일
@@ -4271,7 +4278,7 @@ function renderAll(){
   if(view==='alarms')renderAlarms();
   $('#clock').textContent=hhmm(new Date());renderWall();
   {const ku=kopUnits(KOP),kt=ku.length?ku.map(u=>KOP.kilns[u].to).sort().pop():'';
-   $('#modeTxt').textContent=`분석 QMS ~${QD&&QD.to?QD.to.slice(2).replace(/-/g,'.'):'-'}${ku.length?` · 킬른 운전일보 ~${kt.slice(2).replace(/-/g,'.')}`:''} · ${ku.length?'그 밖의 설비값':'설비값'} 가상`;}
+   $('#modeTxt').textContent=`분석 QMS ~${QD&&QD.to?QD.to.slice(2).replace(/-/g,'.'):'-'}${ku.length?` · 킬른 운전일보 ~${kt.slice(2).replace(/-/g,'.')}`:''} · ${ku.length?'그 밖의 설비값':'설비값'} ${VIRT_SHOW?'가상':'실측 없으면 숨김'}`;}
   $('#liveChip').classList.toggle('data',!!SERVER);$('#liveTxt').textContent=SERVER?'팀 공유':'Live';
   const dst=$('#dmBody .stat');if(dst&&!$('#dataModal').hidden)dst.outerHTML=statHTML();
 }
@@ -4994,6 +5001,7 @@ function applyYard(hist,meta){
     if(v.m==='S'||v.m==='R')e.mode=v.m==='S'?'stack':'reclaim';
     if(v.t!=null){const rt=yardRate(d,y),hrs=Math.max(0,(Date.now()-new Date(v.at||Date.now()))/36e5),c=rt.r*hrs,t=e.mode==='reclaim'?Math.max(0,v.t-c):Math.min(d.cap,v.t+c);
       e.params.fill.v=clamp(t/d.cap*100,0,100);e.params.stock.v=t;e.meas=v;e.yrate=rt.est?null:rt.r;e.yhow=rt.how;}else e.meas=null;
+    e.params.fill.rl=e.params.stock.rl=!!e.meas;
     const g=y.grade[d.id],p=e.params.cao;   // 파일 CaO = 재고현황 품위(Pile CaO) 실측. 관리기준 46.5%는 가상값이라 실측에는 판정하지 않음 (현장 기준 받으면 반영)
     if(g&&g.pcao!=null){if(p.lo0===undefined)p.lo0=p.lo;Object.assign(p,{v:g.pcao,base:g.pcao,target:g.pcao,hist:[g.pcao],times:[new Date(y.at)],time:new Date(y.at),has:true,yd:true,lo:null,noise:0});}});
   if(E.PBA0){const sv=y.sub&&y.sub.A;const p=E.PBA0.params;p.stock.v=sv||0;const tot=(sv||0)+PB_DEF.filter(d=>d.tab==='A').reduce((a,d)=>a+(E[d.id].params.stock.v||0),0);p.share.v=tot?(sv||0)/tot*100:0;}
@@ -5156,13 +5164,14 @@ async function applyKopPending(){
 function statHTML(){
   const m=QMETA||{};
   let h=`<div class="stat"><div class="row"><span>지금 분석값</span>${m.source==='embedded'?'<span class="badge s-idle">내장 기본 데이터</span>':SERVER?'<span class="badge s-act">팀 공유 데이터</span>':'<span class="badge s-act">올린 파일 (이 PC)</span>'}</div>`;
-  h+=`<div class="row"><span>화면 버전</span><b class="num">2026-12-18 12:13</b></div>`;
+  h+=`<div class="row"><span>화면 버전</span><b class="num">2026-12-18 12:18</b></div>`;
   h+=`<div class="row"><span>파일</span><b>${esc(m.fileName||'-')}</b></div><div class="row"><span>기간</span><b>${QD&&QD.from?QD.from+' ~ '+QD.to:'-'}</b></div>`;
   {const ids=['K3','K4','K5','K6','K7','RM3','RM4','RM5','RM51','RM6','RM7'].filter(id=>E[id]&&((CFG.down||[]).some(x=>x.k===id)||QAUTO.some(a=>a.k===id)));
    if(ids.length)h+=`<div class="row"><span>가동 판단</span><b style="white-space:normal;text-align:right">${ids.map(id=>`${esc(E[id].name)} ${runWhy(id)}`).join('<br>')}</b></div>`;}
   if(QD&&!qmsFresh())h+=`<div class="row"><span>집계 버전</span><b style="color:var(--warn);white-space:normal;text-align:right">예전 화면에서 집계한 데이터입니다 — 재가동 자동 판단이 빠져 있어 정지로 보일 수 있습니다. 화면을 새로고침(Ctrl+F5)한 뒤 같은 QMS 파일을 다시 올려 주세요.</b></div>`;
   const mm=SERVER&&SERVER.mms;if(mm&&mm.on)h+=`<div class="row"><span>MMS 연결</span><b>${mm.ok===false?'<span style="color:var(--bad)">'+esc(mm.err||'오류')+'</span>':mm.ok?'정상':'첫 연결 대기'} · ${mm.every}초마다${mm.last?' · 확인 '+esc(mm.last.slice(5,16).replace('T',' ')):''}${mm.ok?` · 매칭 항목 ${mm.items}개 (태그 ${mm.got}/${mm.tags})`:''}${mm.skip?` · 값 없음 ${mm.skip}개`:''}${MMSAL?`<br><span style="color:var(--bad)">끊김 ${esc(MMSAL.val)} · ${esc(MMSAL.lim)}</span>`:''}</b></div>`;
   if(mm&&mm.on){const o=(mm.outs||[]).slice(-5).reverse();h+=`<div class="row"><span>MMS 끊김 기록</span><b style="white-space:normal;text-align:right">${o.length?o.map(x=>`${esc(isoTxt(x.from))} ~ ${esc(isoTxt(x.to))} · ${durTxt(x.min*60000)}`).join('<br>'):'없음'}<br><small style="color:var(--fg3);font-weight:400">${mm.alarmMin||10}분 넘게 값이 안 들어오면 알람 · 서버 data/mms_outages.jsonl</small></b></div>`;}
+  h+=`<div class="row"><span>가상 설비값</span><b>${VIRT_SHOW?'보임':'숨김 (실측 없는 값은 ‘—’)'} <button type="button" class="btn ghost" id="virtTgl" style="margin-left:6px">${VIRT_SHOW?'숨기기':'보기'}</button></b></div>`;
   h+=`<div class="row"><span>3D 움직임</span><b>${REDUCED?'꺼짐':'켜짐'}${OS_REDUCED?' <small style="color:var(--fg3);font-weight:400">(Windows 애니메이션 효과는 꺼져 있음)</small>':''} <button type="button" class="btn ghost" id="motionTgl" style="margin-left:6px">${REDUCED?'켜기':'끄기'}</button></b></div>`;
   {const fe=Object.entries(FERR);if(fe.length)h+=`<div class="row"><span>3D 화면 오류</span><b style="white-space:normal;text-align:right;color:var(--warn)">${fe.map(([t,x])=>`${esc(t)}: ${esc(x.msg)} (${hhmm(x.at)})<br><small style="color:var(--fg3);font-weight:400">${esc(x.where)}</small>`).join('<br>')}</b></div>`;}
   {const yw=SERVER&&SERVER.yardWatch;if(SERVER)h+=`<div class="row"><span>원료 야드 자동 읽기</span><b>${!yw||!yw.on?'<span style="color:var(--fg3)">꺼짐 — 서버실행.bat에 --yard-watch auto</span>':`${esc(String(yw.folder||'').split(/[\\/]/).pop())} · ${yw.every}초마다${yw.last?' · 확인 '+esc(yw.last.slice(5).replace('T',' ')):''} · ${yw.ok===false?'<span style="color:var(--bad)">'+esc(yw.err||'오류')+'</span>':yw.ok?'정상':'첫 확인 대기'}${yw.got?' · 마지막 반영 '+esc(yw.got.slice(5).replace('T',' ')):' · 아직 반영 없음'}`}${YARD?' · 최근 값 '+yardSrc(YARD):''}</b></div>`;}   // 원료 야드 폴더 연결 상태
@@ -5186,7 +5195,7 @@ function renderDataModal(){
     if(!SERVER&&QMETA.source!=='embedded')h+=`<div class="acts"><button class="btn ghost" type="button" id="dmSim">내장 기본 데이터로 돌아가기</button></div>`;
     if(!SERVER||canUp()){const sh=({0:'3',1:'1',2:'2'})[Math.floor(new Date().getHours()/8)],y=Object.assign({date:todayStr(),shift:sh},YARDHIST[todayStr()+'#'+sh]||{}),yv=k=>(y.yards&&y.yards[k])||{};
       const yr=(k,lab)=>`<tr><td>${lab}</td><td><input data-yt="${k}" inputmode="numeric" value="${yv(k).t!=null?yv(k).t:''}" placeholder="t" style="width:100px"></td><td><select data-ym="${k}">${['','S','R'].map(m=>`<option value="${m}"${yv(k).m===m?' selected':''}>${m?m+(m==='S'?' 적재':' 사용'):'—'}</option>`).join('')}</select></td></tr>`;
-      h+=`<details class="yardin"${YARD?'':' open'}><summary><b>원료 야드 재고 입력</b> <small>석회석/부원료 재고현황 · 근무조별${YARD?' · 최근 '+yardSrc(YARD):''}</small></summary>
+      h+=`<details class="yardin"><summary><b>원료 야드 재고 입력</b> <small>보조 자료 · 석회석/부원료 재고현황 · 근무조별${YARD?' · 최근 '+yardSrc(YARD):''}</small></summary>
         <div class="cfgrid" style="margin-top:10px"><div class="field"><label for="ydDate">날짜</label><input id="ydDate" type="date" value="${y.date||todayStr()}"></div>
           <div class="field"><label for="ydShift">근무조</label><select id="ydShift">${['3','1','2'].map(k=>`<option value="${k}"${sh===k?' selected':''}>${SHIFT_NM[k]}</option>`).join('')}</select></div></div>
         <div class="tbl"><table class="cftbl"><thead><tr><th>야드</th><th>재고 (t)</th><th>S/R</th></tr></thead><tbody>
@@ -5351,7 +5360,8 @@ function setupData(){
   $('#dataBtn').onclick=openModal;
   $('#uOut').onclick=logout;
   $('#dmClose').onclick=closeModal;
-  $('#dmBody').addEventListener('click',e=>{if(e.target.closest('#motionTgl')){try{localStorage.setItem('b365-motion',REDUCED?'on':'off');}catch(x){}location.reload();}});
+  $('#dmBody').addEventListener('click',e=>{if(e.target.closest('#virtTgl')){VIRT_SHOW=!VIRT_SHOW;try{localStorage.setItem('b365-virt',VIRT_SHOW?'1':'0');}catch(x){}renderAll();openModal();toast(VIRT_SHOW?'가상 설비값을 보여 줍니다 (실측 아님)':'실측 없는 설비값을 숨겼습니다','ok');return;}
+    if(e.target.closest('#motionTgl')){try{localStorage.setItem('b365-motion',REDUCED?'on':'off');}catch(x){}location.reload();}});
   $('#dataModal').addEventListener('click',e=>{if(e.target.id==='dataModal')closeModal();});
   $('#mmsChip').onclick=openModal;
   $('#tvModal').addEventListener('click',e=>{if(e.target.id==='tvModal')closeTV();});$('#tvClose').onclick=closeTV;
@@ -5415,7 +5425,7 @@ function setupWall(){
   if(start&&!isMobile())setWall(true);
 }
 /* 새 화면 버전 자동 반영: 서버의 화면 파일이 바뀌면 스스로 다시 엽니다 (상황판은 새로고침할 사람이 없으므로) */
-const BUILD='2026-12-18 12:13';
+const BUILD='2026-12-18 12:18';
 function checkPageVersion(s){
   if(!s||!s.page||BUILD.indexOf('B365_BUILD')>=0||s.page===BUILD)return;
   let tried=null;try{tried=sessionStorage.getItem('b365-reload');}catch(e){}
