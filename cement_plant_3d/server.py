@@ -2633,10 +2633,14 @@ def settings_read():
 CFG_ITEMS = ("blaine", "ist", "fst", "s1", "s3", "s7", "s28", "MgO", "SO3", "LOI", "Cl")
 CFG_PRODS = ("1종", "3종")
 LSF_PTS = ("raw:RM4", "raw:RM5", "raw:RM51", "raw:RM6", "raw:RM7", "feed:K4", "feed:K5", "feed:K6", "feed:K7")
-COST_F = {"coalPrice": ("석탄 단가", 0, 1e7), "coalUnit": ("석탄 원단위", 0, 1000), "clkPrice": ("클링커 원가", 0, 1e7),
-          "mixPrice": ("혼합재 단가", 0, 1e7), "powerPrice": ("전력 단가", 0, 10000), "powerUnit": ("분쇄 전력 원단위", 0, 1000),
-          "clkMonth": ("월 클링커 생산량", 0, 1e8), "cemMonth": ("월 시멘트 출하량", 0, 1e8), "sFcao": ("f-CaO 감도", 0, 100),
-          "sMix": ("혼합재 감도", 0, 20), "sBlaine": ("Blaine 감도", 0, 100), "k": ("여유 배수 k", 0, 5)}
+LSF_SD_DEF = ("raw:RM6", "feed:K6")            # 6호: 목표값 대신 변동폭으로 평가 (화면 기본)
+# 감도·여유 배수 (빈 칸 = 문헌값 사용) · 효과 기준 연도
+COST_F = {"sFcaoH": ("f-CaO 감도", 0, 100), "sMix": ("혼합재 감도", 0, 20), "sBlaine": ("Blaine 감도", 0, 100),
+          "k": ("여유 배수 k", 0, 5), "baseY": ("효과 기준 연도", 2000, 2100)}
+# 월별 비용 기록 칸 (달마다 직접 넣음)
+COST_M = {"clkMonth": ("클링커 생산량", 0, 1e8), "coalUnit": ("석탄 원단위", 0, 1000), "coalNcv": ("석탄 발열량", 2000, 9000),
+          "coalPrice": ("석탄 단가", 0, 1e7), "cemMonth": ("1종 시멘트 출하량", 0, 1e8), "powerUnit": ("분쇄 전력 원단위", 0, 1000),
+          "powerPrice": ("전력 단가", 0, 10000), "clkPrice": ("클링커 원가", 0, 1e7), "mixPrice": ("혼합재 단가", 0, 1e7)}
 
 
 def settings_clean(c) -> dict:
@@ -2673,11 +2677,28 @@ def settings_clean(c) -> dict:
     out["lsf"] = {}
     for k in LSF_PTS:
         x = ls.get(k)
-        if isinstance(x, dict) and x.get("t") is not None:
-            out["lsf"][k] = {"t": num(x.get("t"), 80, 120, f"{k} LSF 목표"), "tol": num(x.get("tol"), 0.1, 10, f"{k} LSF 허용폭")}
-    # 효과 금액 환산 기준 (단가·원단위·생산량·감도) — 빈 칸은 None
+        if not isinstance(x, dict) or (x.get("t") is None and x.get("tol") is None):
+            continue
+        m = x.get("m") if x.get("m") in ("band", "sd") else None
+        mode = m or ("sd" if k in LSF_SD_DEF else "band")
+        t = num(x.get("t"), 80, 120, f"{k} LSF 목표", mode == "sd")   # 변동폭 방식은 목표 없어도 됨
+        out["lsf"][k] = {"t": t, "tol": num(x.get("tol"), 0.1, 10, f"{k} LSF 허용폭")}
+        if m:
+            out["lsf"][k]["m"] = m
+    # 효과 금액 환산: 감도·k·기준 연도 (빈 칸은 None = 문헌값/기본값)
     co = c.get("cost") if isinstance(c.get("cost"), dict) else {}
     out["cost"] = {k: num(co.get(k), lo, hi, name, True) for k, (name, lo, hi) in COST_F.items()}
+    # 월별 비용 기록 {"YYYY-MM": {칸: 값}} — 최근 120개월
+    cm = c.get("costm") if isinstance(c.get("costm"), dict) else {}
+    out["costm"] = {}
+    for ym in sorted(cm)[-120:]:
+        x = cm[ym]
+        if not re.fullmatch(r"20\d\d-(0[1-9]|1[0-2])", str(ym)) or not isinstance(x, dict):
+            raise ValueError("월별 비용 기록의 달 형식이 올바르지 않습니다 (YYYY-MM)")
+        r = {k: num(x.get(k), lo, hi, f"{ym} {name}", True) for k, (name, lo, hi) in COST_M.items()}
+        r = {k: v for k, v in r.items() if v is not None}
+        if r:
+            out["costm"][ym] = r
     # 킬른 정지·보수 기간
     dn = c.get("down")
     if dn is not None:
@@ -3600,7 +3621,7 @@ class Handler(BaseHTTPRequestHandler):
             tmp = p.with_suffix(".tmp")
             tmp.write_text(json.dumps(d, ensure_ascii=False, indent=1), "utf-8")
             os.replace(tmp, p)
-        USERS.log(me["id"], "관리기준 변경", f"f-CaO {d['fcao']['target']}±{d['fcao']['tol']}%, 주의 {d['fcao']['warnRate']}%", self.ip)
+        USERS.log(me["id"], "관리기준 변경", f"f-CaO {d['fcao']['target']}±{d['fcao']['tol']}%, 주의 {d['fcao']['warnRate']}%, LSF {len(d['lsf'])}곳, 월별 비용 {len(d['costm'])}개월", self.ip)
         return self._send(200, {"ok": True, "settings": d, "stamp": d["at"]})
 
     def _admin(self, b):

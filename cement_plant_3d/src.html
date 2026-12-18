@@ -269,6 +269,7 @@ a{color:inherit;text-decoration:none}
 .badge.s-warn{color:var(--warn);background:var(--warn-soft)}
 .badge.s-bad{color:var(--bad);background:var(--bad-soft)}
 .badge.s-act{color:var(--accent);background:var(--accent-soft)}
+.badge.lit{color:var(--fg2);background:var(--bg);box-shadow:inset 0 0 0 1px var(--line)}
 .badge.s-idle,.badge.s-none,.badge.s-stop{color:var(--fg2);background:var(--idle-soft)}
 .bar{height:6px;border-radius:3px;background:var(--idle-soft);overflow:hidden}
 .bar i{display:block;height:100%;border-radius:3px;background:var(--ok);transition:width .6s var(--ease)}
@@ -525,7 +526,7 @@ table.ships td{vertical-align:top}table.ships tr.on td{background:var(--accent-s
 .aph{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:13px}.aph small{color:var(--fg3);font-size:11.5px}
 .apr{display:flex;gap:8px;font-size:12px;color:var(--fg2)}.apr span:first-child{flex:none;width:78px;color:var(--fg3)}
 .actc .tg{stroke:var(--fg2);stroke-dasharray:4 4;stroke-width:1.2}.actc .tgl{fill:var(--fg2);font-size:11px;font-weight:700}.actc .pt{fill:var(--accent)}.actc .pt.bad{fill:var(--bad)}
-.effk td{vertical-align:top}.cfgrid.cost{grid-template-columns:repeat(2,minmax(0,1fr))}.act .xb{display:flex;gap:8px}
+.effk td{vertical-align:top}.afg.costg{grid-template-columns:repeat(5,minmax(0,1fr))}.costk td{vertical-align:top}.cfgrid.cost{grid-template-columns:repeat(2,minmax(0,1fr))}.act .xb{display:flex;gap:8px}
 .pctl{display:flex;flex-direction:column;gap:8px;align-items:flex-end}
 .pctl small{color:var(--fg3);font-size:12px}
 .range{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end;font-size:13px;color:var(--fg2)}
@@ -666,7 +667,7 @@ table.ships td{vertical-align:top}table.ships tr.on td{background:var(--accent-s
   .banner{flex-wrap:wrap;align-items:flex-start}
   .banner span{flex-basis:100%}
   .headline h1{font-size:24px}
-  .afg{grid-template-columns:1fr 1fr}.cfgrid.cost{grid-template-columns:1fr}.al.act{grid-template-columns:1fr}.act .x{align-items:flex-start}.act .bt{min-width:0;flex:1}
+  .afg,.afg.costg{grid-template-columns:1fr 1fr}.cfgrid.cost{grid-template-columns:1fr}.al.act{grid-template-columns:1fr}.act .x{align-items:flex-start}.act .bt{min-width:0;flex:1}
   .grid,.krow{grid-template-columns:minmax(0,1fr)}
   .card.w2{grid-column:auto}
   .al{grid-template-columns:1fr;gap:8px}
@@ -993,11 +994,23 @@ const DOWN_DEFAULT=[{k:'K3',from:'',to:'',kind:'stop',note:'장기 가동 중단
 const DOWN_UNITS=[['K3','3호 킬른'],['K4','4호 킬른'],['K5','5호 킬른'],['K6','6호 킬른'],['K7','7호 킬른'],['RM3','3호 R/M'],['RM4','4호 R/M'],['RM5','5호 R/M'],['RM51','5-1호 R/M'],['RM6','6호 R/M'],['RM7','7호 R/M']];
 /* 원료 LSF 사내 관리기준 지점 · 효과 금액 환산 기준 (빈 칸 = 미입력, 현장 값으로 채움) */
 const LSF_PTS=['raw:RM4','raw:RM5','raw:RM51','raw:RM6','raw:RM7','feed:K4','feed:K5','feed:K6','feed:K7'];
-const COST_F=[['coalPrice','석탄 단가','원/t',0,1e7],['coalUnit','석탄 원단위','kg/t-클링커',0,1000],['clkPrice','클링커 원가','원/t',0,1e7],['mixPrice','혼합재 단가','원/t',0,1e7],
-  ['powerPrice','전력 단가','원/kWh',0,1e4],['powerUnit','시멘트 분쇄 전력 원단위','kWh/t',0,1000],['clkMonth','월 클링커 생산량','t/월',0,1e8],['cemMonth','월 1종 시멘트 출하량','t/월',0,1e8],
-  ['sFcao','감도 · f-CaO 0.1%p 높일 때 석탄 절감','kg/t-클링커',0,100],['sMix','감도 · 혼합재 1%p 늘릴 때 28일 강도 감소','MPa',0,20],['sBlaine','감도 · Blaine 100 cm²/g 낮출 때 분쇄 전력 절감','kWh/t',0,100],['k','여유 배수 k (평균 = 기준 + k × 표준편차)','',0,5]];
-const COST_DEF={k:1.645};   // 1.645 = 정규분포 단측 95% (통계 사실). 사내 기준이 다르면 바꿈
-const CFG_DEFAULT={v:1,downRev:DOWN_REV,down:DOWN_DEFAULT,lsf:{},cost:Object.assign({},COST_DEF),
+const LSF_SD_DEF=['raw:RM6','feed:K6'];   // 6호: 목표값 대신 변동폭(기간 평균 ± 허용폭)으로 평가 — 사용자 지정
+/* 월별 비용 기록 칸 [키, 이름, 단위, 하한, 상한, 소수 자리] — 달마다 사내 자료 값을 직접 넣음 */
+const COST_M=[['clkMonth','클링커 생산량','t/월',0,1e8,0],['coalUnit','석탄 원단위','kg/t-클링커',0,1000,1],['coalNcv','석탄 발열량','kcal/kg',2000,9000,0],['coalPrice','석탄 단가','원/t',0,1e7,0],
+  ['cemMonth','1종 시멘트 출하량','t/월',0,1e8,0],['powerUnit','분쇄 전력 원단위','kWh/t',0,1000,1],['powerPrice','전력 단가','원/kWh',0,1e4,1],['clkPrice','클링커 원가','원/t',0,1e7,0],['mixPrice','혼합재 단가','원/t',0,1e7,0]];
+/* 감도: 현장값을 넣으면 그 값, 비어 있으면 문헌값(출처 표기) */
+const SENS=[
+  {k:'sFcaoH',n:'f-CaO 0.1%p 높일 때 열량 절감',u:'kcal/kg-클링커',lo:0,hi:100,lit:14,dp:1,
+   src:'Sasaki & Ueda (ICR, 1989) — Alsop 『Cement Plant Operations Handbook』 Burning and Cooling 장 인용',url:'https://www.scribd.com/doc/190334512/Burning-and-Cooling',
+   note:'2차 인용 · 원문 미확인 · 인용한 자료도 "다른 문헌은 값이 다르다"고 밝힘 → 현장 시험값으로 바꾸기 권장'},
+  {k:'sMix',n:'혼합재 1%p 늘릴 때 28일 강도 감소',u:'MPa',lo:0,hi:20,lit:null,dp:2,
+   src:'PCA SN3148.03 (Tennis 외, 2024) p.31–32 — 석회석은 불활성 희석재처럼 작용(강도 감소 ∝ 포틀랜드 시멘트 감소)',url:'https://www.cement.org/wp-content/uploads/2024/06/2024-SN3148.03.pdf',
+   note:'희석 원리로 계산 = 기준 연도 1종 28일 강도 평균 × 1%. 같은 자료에 15% 이하에서는 감소가 이보다 작다고 해, 효과를 작게(보수적으로) 계산함'},
+  {k:'sBlaine',n:'Blaine 100 cm²/g 낮출 때 분쇄 전력 절감',u:'kWh/t',lo:0,hi:100,lit:1.5,dp:2,
+   src:'T. Nowack, "Improvements in New & Existing Cement Grinding Mills" (cementequipment.org) — 폐회로 밀 1~2, 개회로 밀 2~3 kWh/t',url:'https://www.cementequipment.org/home/improvements-in-new-existing-cement-grinding-mills/',
+   note:'폐회로 볼밀 범위의 중간값 1.5 (밀 회로 방식은 현장 확인 필요 · 추정)'}];
+const COST_DEF={k:1.645,baseY:null};   // 1.645 = 정규분포 단측 95% (통계 사실). baseY 빈칸 = QMS 마지막 해의 전년
+const CFG_DEFAULT={v:1,downRev:DOWN_REV,down:DOWN_DEFAULT,lsf:{},cost:Object.assign({},COST_DEF),costm:{},
   fcao:{target:1.2,tol:0.5,warnRate:10},
   ks:{'1종':{blaine:{v:2800,ok:1},ist:{v:60,ok:0},fst:{v:600,ok:0},s3:{v:12.5,ok:0},s7:{v:22.5,ok:1},s28:{v:42.5,ok:1},MgO:{v:5.0,ok:1},SO3:{v:3.5,ok:1},LOI:{v:3.0,ok:0}},
       '3종':{blaine:{v:3300,ok:0},ist:{v:45,ok:0},fst:{v:600,ok:0},s1:{v:10.0,ok:0},s3:{v:20.0,ok:0},s7:{v:32.5,ok:0},s28:{v:47.5,ok:0},MgO:{v:5.0,ok:0},SO3:{v:4.5,ok:0},LOI:{v:3.0,ok:0}}},
@@ -1009,6 +1022,7 @@ const KS_ITEMS=[{f:'blaine',n:'분말도 (Blaine)',u:'cm²/g',dp:0,dir:'ge'},{f:
   {f:'MgO',n:'산화마그네슘 (MgO)',u:'%',dp:2,dir:'le'},{f:'SO3',n:'삼산화황 (SO₃)',u:'%',dp:2,dir:'le'},{f:'LOI',n:'강열감량 (LOI)',u:'%',dp:2,dir:'le'},{f:'Cl',n:'염화물 (Cl)',u:'ppm',dp:0,dir:'le'}];
 const KS_ITEM=Object.fromEntries(KS_ITEMS.map(x=>[x.f,x]));
 let CFG=JSON.parse(JSON.stringify(CFG_DEFAULT));
+const lsfMode=(pt,m)=>m||(CFG&&CFG.lsf&&CFG.lsf[pt]&&CFG.lsf[pt].m)||(LSF_SD_DEF.includes(pt)?'sd':'band');   // 평가 방식: band = 목표 ± 허용폭, sd = 변동폭(기간 평균 ± 허용폭)
 const numOr=(v,d,lo,hi)=>{const n=typeof v==='number'?v:(v===''||v==null?NaN:Number(v));return isFinite(n)&&n>=lo&&n<=hi?n:d;};
 /* 받은 설정을 형식에 맞게 정리 (모르는 항목·잘못된 값은 버리고 기본값) */
 function cleanCfg(c){
@@ -1021,8 +1035,11 @@ function cleanCfg(c){
     o.down=c.down.filter(x=>x&&/^(K[3-7]|RM(3|4|5|51|6|7))$/.test(x.k)).map(x=>({k:x.k,from:String(x.from||''),to:String(x.to||''),kind:x.kind==='repair'?'repair':'stop',note:String(x.note||'').replace(/[<>&"'`]/g,'').slice(0,30)}))
       .filter(x=>ok(x.from)&&ok(x.to)&&(!x.from||!x.to||x.from<=x.to)).slice(0,40);
     if(!(c.downRev>=DOWN_REV))DOWN_DEFAULT.forEach(d=>{if(!o.down.some(x=>x.k===d.k&&x.from===d.from&&x.to===d.to)&&o.down.length<40)o.down.push({...d});});}   // 예전 설정에 새 기본 기간 덧붙임
-  if(c.lsf&&typeof c.lsf==='object'){o.lsf={};LSF_PTS.forEach(k=>{const x=c.lsf[k];if(x&&typeof x==='object'){const t=numOr(x.t,null,80,120),tol=numOr(x.tol,null,0.1,10);if(t!=null&&tol!=null)o.lsf[k]={t,tol};}});}
-  if(c.cost&&typeof c.cost==='object'){o.cost={};COST_F.forEach(([k,,,lo,hi])=>{o.cost[k]=numOr(c.cost[k],null,lo,hi);});}
+  if(c.lsf&&typeof c.lsf==='object'){o.lsf={};LSF_PTS.forEach(k=>{const x=c.lsf[k];if(x&&typeof x==='object'){const t=numOr(x.t,null,80,120),tol=numOr(x.tol,null,0.1,10),m=x.m==='sd'||x.m==='band'?x.m:null;
+    if(tol!=null&&(t!=null||(m||(LSF_SD_DEF.includes(k)?'sd':'band'))==='sd')){o.lsf[k]={t,tol};if(m)o.lsf[k].m=m;}}});}
+  if(c.cost&&typeof c.cost==='object'){o.cost={k:numOr(c.cost.k,null,0,5),baseY:numOr(c.cost.baseY,null,2000,2100)};SENS.forEach(x=>{o.cost[x.k]=numOr(c.cost[x.k],null,x.lo,x.hi);});}
+  if(c.costm&&typeof c.costm==='object'){o.costm={};Object.keys(c.costm).filter(m=>/^20\d\d-(0[1-9]|1[0-2])$/.test(m)).sort().slice(-120).forEach(m=>{const x=c.costm[m];if(!x||typeof x!=='object')return;
+    const r={};COST_M.forEach(([k,,,lo,hi])=>{const v=numOr(x[k],null,lo,hi);if(v!=null)r[k]=v;});if(Object.keys(r).length)o.costm[m]=r;});}
   if(c.by)o.by=String(c.by).slice(0,60);if(c.at)o.at=String(c.at).slice(0,30);
   return o;
 }
@@ -3775,7 +3792,7 @@ const ACT_IT={LSF:['LSF','',1],SM:['SM','',2],IM:['IM','',2],fcao:['f-CaO','%',2
 const ACT_KINDS=[['blend','배합비 조정'],['target','목표값 변경'],['oper','운전 조건'],['raw','원료 변경'],['equip','설비 정비'],['etc','기타']];
 const ACT_RESN={good:['좋아짐','ok'],same:['변화 없음','idle'],bad:['나빠짐','warn']};
 const ACT_WINS=[7,14,30],ACT_PERS=[14,30,90];
-const ACT={items:[],ver:null,src:'local',flt:'all',grp:'all',edit:null,form:null,busy:false,delAsk:null,err:'',win:7,per:14,open:null};
+const ACT={items:[],ver:null,src:'local',flt:'all',grp:'all',edit:null,form:null,busy:false,delAsk:null,err:'',win:7,per:14,open:null,lsfEd:null,cf:null,cdel:null};
 try{const w=+localStorage.getItem('b365-actwin'),q=+localStorage.getItem('b365-actper');if(ACT_WINS.includes(w))ACT.win=w;if(ACT_PERS.includes(q))ACT.per=q;}catch(e){}
 const actGrp=pt=>String(pt||'').split(':')[0];
 function actPtName(pt){const [g,u]=String(pt||'').split(':'),G=ACT_PTS.find(x=>x[0]===g);if(!G)return '—';if(g==='etc')return '기타';const n=(G[3].find(x=>x[0]===u)||[u,u])[1];return `${n} ${G[2]}`;}
@@ -3884,7 +3901,8 @@ function actRowHTML(r,can){
 }
 function renderActs(o={}){
   const el=$('#acts');if(!el)return;
-  const fo=$('#actForm');if(o.soft&&fo&&fo.contains(document.activeElement))return;   // 입력 중이면 다시 그리지 않음
+  const ae=document.activeElement;if(o.soft&&ae&&el.contains(ae)&&/^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName))return;   // 입력 중이면 다시 그리지 않음
+  if(!ACT.cf){const ym=ymAdd(todayStr().slice(0,7),-1);ACT.cf={ym,v:Object.assign({},(CFG.costm||{})[ym]||{})};}
   const can=canUp(),all=ACT.items,ym=ymd(new Date()).slice(0,7);
   const mon=all.filter(x=>x.at.slice(0,7)===ym).length,pend=all.filter(x=>!x.res).length;
   const list=all.filter(x=>(ACT.flt==='all'||(ACT.flt==='pend'?!x.res:!!x.res))&&(ACT.grp==='all'||actGrp(x.pt)===ACT.grp));
@@ -3893,7 +3911,7 @@ function renderActs(o={}){
   <div class="headline"><div><div class="eb">품질 개선 · 조치 기록 → 전후 비교 → 효과 판정</div>
    <h1>이번 달 조치 <em>${mon}건</em>,<br>효과 판정 전 <em>${pend}건</em>입니다.</h1>
    <p>조치한 날을 기준으로 앞뒤 ${ACT.win}일 QMS 일평균(평균·표준편차)을 자동으로 나란히 보여 줍니다${QD&&QD.to?` · QMS 데이터 ~${QD.to}`:''}.</p></div>
-   <div class="arow">${all.length?`<button type="button" class="btn ghost" id="actXlsx" style="display:inline-flex;align-items:center;gap:6px">${ic('download')}엑셀</button>`:''}<button type="button" class="btn" id="actTf" style="display:inline-flex;align-items:center;gap:6px">${ic('download')}AI TF 보고 PPT</button></div></div>
+   <div class="arow"><button type="button" class="btn ghost" id="actXlsx" style="display:inline-flex;align-items:center;gap:6px">${ic('download')}엑셀</button><button type="button" class="btn" id="actTf" style="display:inline-flex;align-items:center;gap:6px">${ic('download')}AI TF 보고 PPT</button></div></div>
   <div class="grid">
    ${can?`<article class="card full"><div class="pv" style="justify-content:flex-start">${actFormHTML()}</div>
     <div class="meta"><span class="n">01</span><div><b>조치 기록하기</b><small>배합비·목표값·운전 조건을 바꿨을 때 바로 남깁니다. ‘대상’은 효과를 볼 QMS 시료 위치입니다(예: 배합비 조정 → 원료밀 출구 또는 킬른 요입 LSF).</small></div></div></article>`
@@ -3904,7 +3922,7 @@ function renderActs(o={}){
      <div class="alarm-list">${list.length?list.map(r=>actRowHTML(r,can)).join(''):`<div class="empty-st">${all.length?'이 조건에 맞는 조치 기록이 없습니다.':'아직 조치 기록이 없습니다. 위에서 첫 조치를 남겨 보세요.'}</div>`}</div></div>
     <div class="meta"><span class="n">${can?'02':'01'}</span><div><b>조치 목록 · 앞뒤 ${ACT.win}일 비교</b><small>조치 당일은 앞뒤가 섞여 빼고, 그 전 ${ACT.win}일과 그 뒤 ${ACT.win}일의 QMS 일평균을 비교합니다(사실: 데이터 계산). 표준편차는 하루 평균끼리의 흩어짐이라 시료 하나하나의 편차보다 작습니다. 다른 조치·원료 변화가 겹치면 차이가 이 조치 때문만은 아닐 수 있습니다.</small></div></div></article>
    <div class="tvctl" style="grid-column:1/-1;gap:8px"><b style="font-size:15px">효과 확인</b><span class="seg" role="group" aria-label="비교 기간">${ACT_PERS.map(n=>`<button type="button" aria-pressed="${ACT.per===n}" class="${ACT.per===n?'on':''}" data-actper="${n}">최근 ${n}일</button>`).join('')}</span><small class="note">QMS 마지막 날(${(QD&&QD.to)||'-'})까지 최근 기간 vs 그 직전 90일</small></div>
-   ${lsfCardHTML()}${effCardHTML()}
+   ${lsfCardHTML()}${effCardHTML()}${costCardHTML()}
   </div>`;
   bindActs(el);updActBadge();
 }
@@ -3933,15 +3951,71 @@ function bindActs(el){
   $$('[data-actopen]',el).forEach(b=>b.onclick=()=>{const id=b.closest('[data-actrow]').dataset.actrow;ACT.open=ACT.open===id?null:id;renderActs();});
   $$('[data-actwin]',el).forEach(b=>b.onclick=()=>{ACT.win=+b.dataset.actwin;try{localStorage.setItem('b365-actwin',ACT.win);}catch(e){}renderActs();});
   $$('[data-actper]',el).forEach(b=>b.onclick=()=>{ACT.per=+b.dataset.actper;try{localStorage.setItem('b365-actper',ACT.per);}catch(e){}renderActs();});
+  bindCost(el);
 }
-/* ---------- 전후 비교 · LSF 편차 현황 · 효과 금액 환산 · AI TF 보고 ---------- */
-const costCfg=()=>{const c=Object.assign({},COST_DEF);for(const [k,v] of Object.entries(CFG.cost||{}))if(v!=null)c[k]=v;return c;};
+/* 03 LSF 기준 수정 · 05 월별 비용 기록 · 기준 연도 */
+function lsfDraft(){const d={};LSF_PTS.forEach(pt=>{const x=(CFG.lsf||{})[pt]||{};d[pt]={m:lsfMode(pt),t:x.t??'',tol:x.tol??''};});return d;}
+function lsfReadForm(){const f=$('#lsfForm');if(!f)return ACT.lsfEd;$$('[data-lsfrow]',f).forEach(tr=>{ACT.lsfEd[tr.dataset.lsfrow]={m:$('[data-lm]',tr).value,t:$('[data-lt]',tr).value.trim(),tol:$('[data-ll]',tr).value.trim()};});return ACT.lsfEd;}
+function costReadForm(){const f=$('#costForm');if(!f)return ACT.cf;ACT.cf.ym=$('[name=ym]',f).value;COST_M.forEach(([k])=>{ACT.cf.v[k]=$(`[name=${k}]`,f).value.trim();});return ACT.cf;}
+function bindCost(el){
+  const le=$('#lsfEdit');if(le)le.onclick=()=>{ACT.lsfEd=lsfDraft();renderActs();};
+  const lf=$('#lsfForm');
+  if(lf){lf.addEventListener('input',lsfReadForm);lf.addEventListener('change',e=>{if(e.target.matches('[data-lm]')){lsfReadForm();renderActs();}});
+    $('#lsfCancel').onclick=()=>{ACT.lsfEd=null;renderActs();};
+    lf.onsubmit=async e=>{e.preventDefault();const d=lsfReadForm(),out={},bad=[];
+      LSF_PTS.forEach(pt=>{const x=d[pt],nm=actPtName(pt),n=v=>v===''?null:Number(String(v).replace(/,/g,'')),t=n(x.t),tol=n(x.tol);
+        if(t==null&&tol==null)return;
+        if(tol==null||!isFinite(tol)||tol<0.1||tol>10){bad.push(`${nm} 허용폭(0.1~10)`);return;}
+        if(t!=null&&(!isFinite(t)||t<80||t>120)){bad.push(`${nm} 목표(80~120)`);return;}
+        if(x.m==='band'&&t==null){bad.push(`${nm} 목표 (목표 ± 허용폭 방식)`);return;}
+        out[pt]={t,tol};if(x.m!==(LSF_SD_DEF.includes(pt)?'sd':'band'))out[pt].m=x.m;});
+      if(bad.length){toast(`값을 확인해 주세요: ${bad.slice(0,2).join(', ')}`,'warn');return;}
+      if(await saveCfgPart(c=>{c.lsf=out;},'LSF 관리기준을 저장했습니다')){ACT.lsfEd=null;renderActs();}};}
+  const cf=$('#costForm');
+  if(cf){cf.addEventListener('input',costReadForm);
+    $('[name=ym]',cf).addEventListener('change',()=>{const o=costReadForm();if(/^\d{4}-\d{2}$/.test(o.ym)){o.v=Object.assign({},(CFG.costm||{})[o.ym]||{});renderActs();}});
+    cf.onsubmit=async e=>{e.preventDefault();const o=costReadForm(),bad=[],rec={};
+      if(!/^20\d\d-(0[1-9]|1[0-2])$/.test(o.ym)){toast('기록할 달을 골라 주세요','warn');return;}
+      COST_M.forEach(([k,l,u,lo,hi])=>{const t=String(o.v[k]??'').trim();if(!t)return;const v=Number(t.replace(/,/g,''));if(!isFinite(v)||v<lo||v>hi){bad.push(`${l}(${nf(lo)}~${nf(hi)} ${u})`);return;}rec[k]=v;});
+      if(bad.length){toast(`값을 확인해 주세요: ${bad.slice(0,2).join(', ')}`,'warn');return;}
+      if(!Object.keys(rec).length){toast('한 칸 이상 넣어 주세요','warn');return;}
+      const ym=o.ym;if(await saveCfgPart(c=>{c.costm=c.costm||{};c.costm[ym]=rec;},`${ymTxt(ym)} 비용 기록을 저장했습니다`)){ACT.cf={ym:ymAdd(ym,1),v:Object.assign({},(CFG.costm||{})[ymAdd(ym,1)]||{})};renderActs();}};}
+  $$('[data-cedit]',el).forEach(b=>b.onclick=()=>{const ym=b.dataset.cedit;ACT.cf={ym,v:Object.assign({},CFG.costm[ym]||{})};renderActs();const f=$('#costForm');if(f){f.scrollIntoView({behavior:'smooth',block:'center'});const i=$('[name=clkMonth]',f);if(i)i.focus();}});
+  $$('[data-cdel]',el).forEach(b=>b.onclick=async()=>{const ym=b.dataset.cdel;if(ACT.cdel!==ym){ACT.cdel=ym;renderActs();setTimeout(()=>{if(ACT.cdel===ym){ACT.cdel=null;if(view==='actions')renderActs({soft:true});}},4000);return;}
+    ACT.cdel=null;if(await saveCfgPart(c=>{delete c.costm[ym];},`${ymTxt(ym)} 비용 기록을 지웠습니다`))renderActs();});
+  $$('[data-costy]',el).forEach(b=>b.onclick=async()=>{const v=+b.dataset.costy;if(v===costBaseY())return;if(await saveCfgPart(c=>{c.cost=Object.assign({},c.cost,{baseY:v});},`편차 효과 기준 연도를 ${v}년으로 바꿨습니다`))renderActs();});
+}
+/* ---------- 전후 비교 · LSF 편차 현황 · 효과 금액 환산 · 월별 비용 기록 · AI TF 보고 ---------- */
 const dAdd=(d,n)=>ymd(new Date(dayDate(d).getTime()+n*864e5));
-/* 관리범위: LSF = 관리기준 설정의 지점별 목표 ± 허용폭, f-CaO = 사내 관리기준 */
+const ymAdd=(ym,n)=>{let y=+ym.slice(0,4),m=+ym.slice(5,7)-1+n;y+=Math.floor(m/12);m=((m%12)+12)%12;return `${y}-${pad(m+1)}`;};
+const ymEnd=ym=>dAdd(ymAdd(ym,1)+'-01',-1);
+const ymTxt=ym=>`${ym.slice(0,4)}.${ym.slice(5,7)}`;
+const yRange=y=>[`${y}-01-01`,`${y}-12-31`];
+const qTo=()=>(QD&&QD.to)||todayStr();
+const costBaseY=()=>(CFG.cost||{}).baseY||(+qTo().slice(0,4)-1);   // 효과 기준 연도: 비우면 QMS 마지막 해의 전년
+const COST_NM=Object.fromEntries([...COST_M.map(x=>[x[0],x[1]]),...SENS.map(s=>[s.k,s.n]),['k','여유 배수 k']]);
+/* 감도: 현장값(관리기준 설정) → 없으면 문헌값 */
+function sMixLit(){const y=costBaseY(),[a,b]=yRange(y),s=actStat(shipLots('1종').filter(l=>l.day>=a&&l.day<=b&&l.s28!=null).map(l=>l.s28));
+  return s&&s.n>=5?{v:+(s.m/100).toFixed(3),how:`${y}년 1종 28일 강도 평균 ${nf(s.m,1)} MPa × 1%`}:{v:0.5,how:'1종 28일 강도 약 50 MPa × 1% (기준 연도 로트 부족 · 추정)'};}
+function sens(k){const x=SENS.find(s=>s.k===k),fv=(CFG.cost||{})[k];if(fv!=null)return {v:fv,site:true,x,how:'관리기준 설정에 넣은 현장값'};
+  if(k==='sMix'){const m=sMixLit();return {v:m.v,site:false,x,how:m.how};}return {v:x.lit,site:false,x,how:''};}
+const sensTxt=k=>{const s=sens(k);return `${nf(s.v,s.x.dp)} ${s.x.u} [${s.site?'현장값':'문헌값'}]`;};
+const sensTag=k=>{const s=sens(k);return `<span class="badge ${s.site?'s-act':'lit'}" title="${esc(s.site?'현장값':s.x.src)}">${s.site?'현장값':'문헌값'}</span>`;};
+/* 월별 비용 기록: 달마다 넣은 단가·원단위·생산량. 그 달 값이 없으면 가장 가까운 이전 달 값 */
+const costMonths=()=>Object.keys(CFG.costm||{}).sort();
+function costCfg(ym){
+  const c={k:(CFG.cost||{}).k??COST_DEF.k};SENS.forEach(s=>c[s.k]=sens(s.k).v);
+  const ms=costMonths(),end=ym||qTo().slice(0,7),m=ms.filter(x=>x<=end).pop()||(ym?null:ms[ms.length-1])||null;
+  if(m)Object.assign(c,CFG.costm[m]);c.ym=m;return c;
+}
+/* 관리범위: LSF = 지점별 목표 ± 허용폭(band) 또는 변동폭(sd: 기간 평균 ± 허용폭), f-CaO = 사내 관리기준 */
 function actBand(pt,item){
-  if(item==='LSF'){const x=(CFG.lsf||{})[pt];return x&&x.t!=null&&x.tol!=null?[x.t-x.tol,x.t+x.tol,x.t]:null;}
+  if(item==='LSF'){const x=(CFG.lsf||{})[pt];if(!x||x.tol==null)return null;return lsfMode(pt)==='sd'?{sd:x.tol}:x.t!=null?[x.t-x.tol,x.t+x.tol,x.t]:null;}
   if(item==='fcao')return [FCAO_LIM[0],FCAO_LIM[1],FCAO_TARGET];return null;
 }
+const bandArr=b=>Array.isArray(b)?b:null;
+const inrLbl=b=>b&&b.sd!=null?`평균 ±${nf(b.sd,1)} 안`:'관리범위 안';
+function bandTxt(pt,item){const b=actBand(pt,item);if(b&&b.sd!=null)return `변동폭 ±${nf(b.sd,1)}`;if(b)return `${actF(b[0],item)}~${actF(b[1],item)}`;return item==='LSF'&&lsfMode(pt)==='sd'?'변동폭 · 미설정':'미설정';}
 /* 공정 사슬: 원료밀 출구 → (원료 사일로) → 킬른 요입 → 클링커 f-CaO (RM_DEF·RS_DEF 공정 구성 기준) */
 function actChain(r){
   const [g,u]=String(r.pt).split(':');if(g==='etc'||!r.item)return [];
@@ -3950,7 +4024,7 @@ function actChain(r){
   return [[r.pt,r.item]];
 }
 function daySer(pt,item,from,to){const s=QD&&QD.streams&&QD.streams[pt];if(!s||!s.df)return [];const i=s.df.indexOf(item);if(i<0)return [];return s.d.filter(x=>x[0]>=from&&x[0]<=to&&x[2+i]!=null).map(x=>[x[0],x[2+i]]);}
-function stIn(vals,band){const s=actStat(vals);if(!s)return null;s.inr=band?vals.filter(v=>v>=band[0]&&v<=band[1]).length/vals.length:null;return s;}
+function stIn(vals,band){const s=actStat(vals);if(!s)return null;s.inr=!band?null:band.sd!=null?vals.filter(v=>Math.abs(v-s.m)<=band.sd+1e-9).length/vals.length:vals.filter(v=>v>=band[0]&&v<=band[1]).length/vals.length;return s;}
 const pct=v=>v==null?'—':nf(v*100,0)+'%';
 /* 작은 그래프: 조치일 ±W일 일평균, 세로선 = 조치일, 띠 = 관리범위 */
 function actChart(pts,d0,W,band,item){
@@ -3971,60 +4045,111 @@ function actChart(pts,d0,W,band,item){
 function actDetailHTML(r){
   const ch=actChain(r),W=ACT.win,d0=r.at.slice(0,10);
   if(!ch.length)return '';
-  return `<div class="actd">${ch.map(([pt,item])=>{const band=actBand(pt,item),pts=daySer(pt,item,dAdd(d0,-W),dAdd(d0,W)),it=ACT_IT[item]||ACT_IT[''];
+  return `<div class="actd">${ch.map(([pt,item])=>{const band=actBand(pt,item),ba=bandArr(band),pts=daySer(pt,item,dAdd(d0,-W),dAdd(d0,W)),it=ACT_IT[item]||ACT_IT[''];
     const pre=stIn(pts.filter(p=>p[0]<d0).map(p=>p[1]),band),post=stIn(pts.filter(p=>p[0]>d0).map(p=>p[1]),band);
-    const cell=(s)=>s?`평균 <b class="num">${actF(s.m,item)}</b> · 표준편차 ${actSd(s.sd,item)} · ${s.n}일${s.inr!=null?` · 관리범위 안 <b class="num">${pct(s.inr)}</b>`:''}`:'시료 없음';
-    return `<div class="actp"><div class="aph"><b>${esc(actPtName(pt))} ${esc(it[0])}</b><small>${band?`관리범위 ${actF(band[0],item)}~${actF(band[1],item)}`:item==='LSF'?'관리기준 미설정 (관리기준 설정에서 입력)':''}</small></div>
-      ${pts.length?actChart(pts,d0,W,band,item):'<div class="note">이 기간 QMS 시료가 없습니다</div>'}
+    const cell=(s)=>s?`평균 <b class="num">${actF(s.m,item)}</b> · 표준편차 ${actSd(s.sd,item)} · ${s.n}일${s.inr!=null?` · ${inrLbl(band)} <b class="num">${pct(s.inr)}</b>`:''}`:'시료 없음';
+    return `<div class="actp"><div class="aph"><b>${esc(actPtName(pt))} ${esc(it[0])}</b><small>${ba?`관리범위 ${actF(ba[0],item)}~${actF(ba[1],item)}`:band?`변동폭 평가 · 기간 평균 ±${nf(band.sd,1)}`:item==='LSF'?'관리기준 미설정 (아래 03 카드의 ‘기준 수정’에서 입력)':''}</small></div>
+      ${pts.length?actChart(pts,d0,W,ba,item):'<div class="note">이 기간 QMS 시료가 없습니다</div>'}
       <div class="apr"><span>조치 전 ${W}일</span><span>${cell(pre)}</span></div><div class="apr"><span>조치 후 ${W}일</span><span>${cell(post)}</span></div></div>`;}).join('')}
     <p class="note">원료밀 출구 → 킬른 요입 → 클링커 f-CaO 순으로 같은 라인을 이어 봅니다(공정 구성 기준). 원료 사일로 체류 시간만큼 뒤 지점은 늦게 반응합니다. 숫자는 QMS 일평균 계산값(사실), 차이의 원인이 이 조치인지는 다른 변화와 함께 판단해야 합니다.</p></div>`;
 }
 /* 기간: 비교 = QMS 마지막 날까지 최근 N일, 기준 = 그 직전 90일 */
-function effRange(){const end=(QD&&QD.to)||todayStr(),n=ACT.per;return {cur:[dAdd(end,-(n-1)),end],base:[dAdd(end,-(n-1)-90),dAdd(end,-n)],n};}
+function effRange(){const end=qTo(),n=ACT.per;return {cur:[dAdd(end,-(n-1)),end],base:[dAdd(end,-(n-1)-90),dAdd(end,-n)],n};}
 const rTxt=r=>`${+r[0].slice(5,7)}/${+r[0].slice(8)}~${+r[1].slice(5,7)}/${+r[1].slice(8)}`;
-function lsfRows(){const R=effRange();return LSF_PTS.map(pt=>{const band=actBand(pt,'LSF'),f=a=>stIn(daySer(pt,'LSF',a[0],a[1]).map(x=>x[1]),band);return {pt,band,base:f(R.base),cur:f(R.cur)};});}
-/* 효과 금액 환산 (추정): 평균 = 기준 + k·σ 원리 — 편차가 Δσ 줄면 같은 위험으로 평균을 k·Δσ 옮길 수 있음 */
-function effCalc(){
-  const R=effRange(),c=costCfg(),k=c.k,MIN=5,out=[];
-  const need=(keys)=>keys.filter(x=>c[x]==null).map(x=>(COST_F.find(f=>f[0]===x)||[x,x])[1]);
+function lsfRows(){const R=effRange();return LSF_PTS.map(pt=>{const band=actBand(pt,'LSF'),f=a=>stIn(daySer(pt,'LSF',a[0],a[1]).map(x=>x[1]),band);return {pt,band,mode:lsfMode(pt),base:f(R.base),cur:f(R.cur)};});}
+/* 효과 금액 환산 (추정): 평균 = 기준 + k·σ 원리 — 편차가 Δσ 줄면 같은 위험으로 평균을 k·Δσ 옮길 수 있음
+   B = 기준 기간, C = 비교 기간, c = 단가·원단위·생산량·감도 (costCfg) */
+function effCore(B,C,c){
+  const k=c.k,MIN=5,out=[],need=keys=>keys.filter(x=>c[x]==null).map(x=>COST_NM[x]||x),st=(pt,it,a)=>actStat(daySer(pt,it,a[0],a[1]).map(x=>x[1])),okS=x=>x.b&&x.c&&x.b.n>=MIN&&x.c.n>=MIN&&x.b.sd!=null&&x.c.sd!=null;
   // ① 연료: 클링커 f-CaO 편차 (가동 호기 설계용량 가중)
-  {const ks=KILN_IDS.filter(id=>id!=='K3'),rows=ks.map(id=>{const f=a=>actStat(daySer('clk:'+id,'fcao',a[0],a[1]).map(x=>x[1]));return {id,cap:E[id].cap,b:f(R.base),c:f(R.cur)};}).filter(x=>x.b&&x.c&&x.b.n>=MIN&&x.c.n>=MIN&&x.b.sd!=null&&x.c.sd!=null);
-   const cap=rows.reduce((a,x)=>a+x.cap,0),ds=cap?rows.reduce((a,x)=>a+(x.b.sd-x.c.sd)*x.cap,0)/cap:null,bs=cap?rows.reduce((a,x)=>a+x.b.sd*x.cap,0)/cap:null,cs=cap?rows.reduce((a,x)=>a+x.c.sd*x.cap,0)/cap:null;
-   const miss=need(['k','sFcao','clkMonth','coalPrice']),shift=ds!=null?k*ds:null,kg=shift!=null&&c.sFcao!=null?shift/0.1*c.sFcao:null,won=kg!=null&&!miss.length?kg*c.clkMonth/1000*c.coalPrice:null;
-   out.push({key:'fuel',n:'연료 (과소성 여유)',data:ds==null?`f-CaO 시료 부족 (기간마다 ${MIN}일 이상 필요)`:`클링커 f-CaO 표준편차 ${nf(bs,3)} → ${nf(cs,3)}%p (${rows.map(x=>x.id.slice(1)+'호').join('·')} 설계용량 가중)`,
-     how:`${shift==null||shift>=0?`f-CaO 목표를 k×Δσ = ${shift!=null?nf(shift,3):'—'}%p 높여도 이탈 위험이 같음 → 석탄 ${kg!=null?nf(kg,2):'—'} kg/t-클링커 절감`:`편차가 커져 같은 위험을 지키려면 f-CaO 목표를 ${nf(-shift,3)}%p 낮춰야 함 → 석탄 ${kg!=null?nf(-kg,2):'—'} kg/t-클링커 더 씀`} (감도 ${c.sFcao??'미입력'} kg/t per 0.1%p)${kg!=null&&c.coalUnit?` · 원단위의 ${nf(kg/c.coalUnit*100,2)}%`:''}`,
-     f:'k × Δσ(f-CaO) ÷ 0.1 × 감도 × 월 클링커 생산량 ÷ 1000 × 석탄 단가',miss,won});}
+  {const rows=KILN_IDS.filter(id=>id!=='K3').map(id=>({id,cap:E[id].cap,b:st('clk:'+id,'fcao',B),c:st('clk:'+id,'fcao',C)})).filter(okS);
+   const cap=rows.reduce((a,x)=>a+x.cap,0),w=f=>cap?rows.reduce((a,x)=>a+f(x)*x.cap,0)/cap:null,ds=w(x=>x.b.sd-x.c.sd),bs=w(x=>x.b.sd),cs=w(x=>x.c.sd);
+   const miss=need(['clkMonth','coalNcv','coalPrice']),shift=ds!=null?k*ds:null,kcal=shift!=null?shift/0.1*c.sFcaoH:null,kg=kcal!=null&&c.coalNcv?kcal*1000/c.coalNcv:null,won=kg!=null&&!miss.length?kg/1000*c.clkMonth*c.coalPrice:null;
+   out.push({key:'fuel',n:'연료 (과소성 여유)',ds,data:ds==null?`f-CaO 시료 부족 (기간마다 ${MIN}일 이상 필요)`:`클링커 f-CaO 표준편차 ${nf(bs,3)} → ${nf(cs,3)}%p (${rows.map(x=>x.id.slice(1)+'호').join('·')} 설계용량 가중)`,
+     how:`${shift==null||shift>=0?`f-CaO 목표를 k×Δσ = ${shift!=null?nf(shift,3):'—'}%p 높여도 이탈 위험이 같음 → 열량 ${kcal!=null?nf(kcal,1):'—'} kcal/kg-클링커 = 석탄 ${kg!=null?nf(kg,2):'—'} kg/t-클링커 절감`:`편차가 커져 같은 위험을 지키려면 f-CaO 목표를 ${nf(-shift,3)}%p 낮춰야 함 → 열량 ${nf(-kcal,1)} kcal/kg-클링커 = 석탄 ${kg!=null?nf(-kg,2):'—'} kg/t-클링커 더 씀`}${kg!=null&&c.coalUnit?` (원단위의 ${nf(Math.abs(kg)/c.coalUnit*100,2)}%)`:''}`,
+     sens:'sFcaoH',f:'k × Δσ(f-CaO) ÷ 0.1 × 감도 ÷ 석탄 발열량 × 월 클링커 생산량 × 석탄 단가',miss,won});}
   // ② 혼합재: 1종 출하 28일 강도 편차
-  {const lots=shipLots('1종'),f=a=>actStat(lots.filter(l=>l.day>=a[0]&&l.day<=a[1]&&l.s28!=null).map(l=>l.s28)),b=f(R.base),cu=f(R.cur);
-   const ok=b&&cu&&b.n>=MIN&&cu.n>=MIN&&b.sd!=null&&cu.sd!=null,ds=ok?b.sd-cu.sd:null,miss=need(['k','sMix','cemMonth','clkPrice','mixPrice']);
+  {const lots=shipLots('1종'),f=a=>actStat(lots.filter(l=>l.day>=a[0]&&l.day<=a[1]&&l.s28!=null).map(l=>l.s28)),x={b:f(B),c:f(C)};
+   const ok=okS(x),ds=ok?x.b.sd-x.c.sd:null,miss=need(['cemMonth','clkPrice','mixPrice']);
    const add=ds!=null&&c.sMix?k*ds/c.sMix:null,won=add!=null&&!miss.length?add/100*c.cemMonth*(c.clkPrice-c.mixPrice):null;
-   out.push({key:'mix',n:'혼합재 (강도 여유)',data:ok?`1종 28일 강도 표준편차 ${nf(b.sd,2)} → ${nf(cu.sd,2)} MPa (로트 ${b.n}→${cu.n}개)`:`1종 28일 강도 로트 부족 (기간마다 ${MIN}개 이상 필요 · 28일 결과는 채취 28일 뒤)`,
-     how:`${ds==null||ds>=0?`목표 강도를 k×Δσ = ${ds!=null?nf(k*ds,2):'—'} MPa 낮춰도 위험이 같음 → 혼합재 ${add!=null?nf(add,2):'—'}%p 증량 가능`:`편차가 커져 목표 강도를 ${nf(-k*ds,2)} MPa 높여야 함 → 혼합재 ${add!=null?nf(-add,2):'—'}%p 줄여야 함`} (감도 ${c.sMix??'미입력'} MPa per 1%p)`,
-     f:'k × Δσ(28일 강도) ÷ 감도 ÷ 100 × 월 1종 출하량 × (클링커 원가 − 혼합재 단가)',miss,won});}
+   out.push({key:'mix',n:'혼합재 (강도 여유)',ds,data:ok?`1종 28일 강도 표준편차 ${nf(x.b.sd,2)} → ${nf(x.c.sd,2)} MPa (로트 ${x.b.n}→${x.c.n}개)`:`1종 28일 강도 로트 부족 (기간마다 ${MIN}개 이상 필요 · 28일 결과는 채취 28일 뒤)`,
+     how:`${ds==null||ds>=0?`목표 강도를 k×Δσ = ${ds!=null?nf(k*ds,2):'—'} MPa 낮춰도 위험이 같음 → 혼합재 ${add!=null?nf(add,2):'—'}%p 증량 가능`:`편차가 커져 목표 강도를 ${nf(-k*ds,2)} MPa 높여야 함 → 혼합재 ${add!=null?nf(-add,2):'—'}%p 줄여야 함`}`,
+     sens:'sMix',f:'k × Δσ(28일 강도) ÷ 감도 ÷ 100 × 월 1종 출하량 × (클링커 원가 − 혼합재 단가)',miss,won});}
   // ③ 전력: 시멘트밀 Blaine 편차 (밀 평균)
-  {const ms=['CM2','CM3','CM4','CM5','CM6','CM7'],rows=ms.map(m=>{const f=a=>actStat(daySer('cem:'+m,'blaine',a[0],a[1]).map(x=>x[1]));return {b:f(R.base),c:f(R.cur)};}).filter(x=>x.b&&x.c&&x.b.n>=MIN&&x.c.n>=MIN&&x.b.sd!=null&&x.c.sd!=null);
-   const ds=rows.length?rows.reduce((a,x)=>a+x.b.sd-x.c.sd,0)/rows.length:null,bs=rows.length?rows.reduce((a,x)=>a+x.b.sd,0)/rows.length:null,cs=rows.length?rows.reduce((a,x)=>a+x.c.sd,0)/rows.length:null;
-   const miss=need(['k','sBlaine','cemMonth','powerPrice']),kwh=ds!=null&&c.sBlaine!=null?k*ds/100*c.sBlaine:null,won=kwh!=null&&!miss.length?kwh*c.cemMonth*c.powerPrice:null;
-   out.push({key:'power',n:'전력 (분말도 여유)',data:ds==null?`Blaine 시료 부족 (기간마다 ${MIN}일 이상 필요)`:`시멘트밀 Blaine 표준편차 ${nf(bs,0)} → ${nf(cs,0)} cm²/g (밀 ${rows.length}기 평균)`,
-     how:`${ds==null||ds>=0?`Blaine 목표를 k×Δσ = ${ds!=null?nf(k*ds,0):'—'} cm²/g 낮춰도 위험이 같음 → 분쇄 전력 ${kwh!=null?nf(kwh,2):'—'} kWh/t 절감`:`편차가 커져 Blaine 목표를 ${nf(-k*ds,0)} cm²/g 높여야 함 → 분쇄 전력 ${kwh!=null?nf(-kwh,2):'—'} kWh/t 더 씀`} (감도 ${c.sBlaine??'미입력'} kWh/t per 100 cm²/g)${kwh!=null&&c.powerUnit?` · 원단위의 ${nf(kwh/c.powerUnit*100,2)}%`:''}`,
-     f:'k × Δσ(Blaine) ÷ 100 × 감도 × 월 1종 출하량 × 전력 단가',miss,won});}
-  const tot=out.filter(x=>x.won!=null);return {R,k,items:out,total:tot.length?tot.reduce((a,x)=>a+x.won,0):null,nTot:tot.length};
+  {const rows=['CM2','CM3','CM4','CM5','CM6','CM7'].map(m=>({b:st('cem:'+m,'blaine',B),c:st('cem:'+m,'blaine',C)})).filter(okS),av=f=>rows.length?rows.reduce((a,x)=>a+f(x),0)/rows.length:null;
+   const ds=av(x=>x.b.sd-x.c.sd),bs=av(x=>x.b.sd),cs=av(x=>x.c.sd),miss=need(['cemMonth','powerPrice']),kwh=ds!=null?k*ds/100*c.sBlaine:null,won=kwh!=null&&!miss.length?kwh*c.cemMonth*c.powerPrice:null;
+   out.push({key:'power',n:'전력 (분말도 여유)',ds,data:ds==null?`Blaine 시료 부족 (기간마다 ${MIN}일 이상 필요)`:`시멘트밀 Blaine 표준편차 ${nf(bs,0)} → ${nf(cs,0)} cm²/g (밀 ${rows.length}기 평균)`,
+     how:`${ds==null||ds>=0?`Blaine 목표를 k×Δσ = ${ds!=null?nf(k*ds,0):'—'} cm²/g 낮춰도 위험이 같음 → 분쇄 전력 ${kwh!=null?nf(kwh,2):'—'} kWh/t 절감`:`편차가 커져 Blaine 목표를 ${nf(-k*ds,0)} cm²/g 높여야 함 → 분쇄 전력 ${nf(-kwh,2)} kWh/t 더 씀`}${kwh!=null&&c.powerUnit?` (원단위의 ${nf(Math.abs(kwh)/c.powerUnit*100,2)}%)`:''}`,
+     sens:'sBlaine',f:'k × Δσ(Blaine) ÷ 100 × 감도 × 월 1종 출하량 × 전력 단가',miss,won});}
+  const tot=out.filter(x=>x.won!=null);return {k,items:out,total:tot.length?tot.reduce((a,x)=>a+x.won,0):null,nTot:tot.length};
 }
+function effCalc(){const R=effRange(),c=costCfg();return Object.assign(effCore(R.base,R.cur,c),{R,c});}
 const won=v=>v==null?'—':(v<0?'−':'')+(Math.abs(v)>=1e8?nf(Math.abs(v)/1e8,2)+'억':Math.abs(v)>=1e4?nf(Math.abs(v)/1e4,0)+'만':nf(Math.abs(v),0))+'원';
+const wonD=v=>v==null?'—':(v>0?'+':v<0?'':'±')+won(v);
+/* 월별 비용 기록 → 실적 비용 · 전월 대비 · 편차 효과(기준 연도 대비, 그 달 단가 적용) */
+function costRows(){
+  const y=costBaseY(),B=yRange(y),to=qTo(),ms=costMonths();
+  return ms.map((ym,i)=>{const v=CFG.costm[ym],c=costCfg(ym),has=(...ks)=>ks.every(k=>v[k]!=null);
+    const coal=has('coalUnit','clkMonth','coalPrice')?v.coalUnit*v.clkMonth/1000*v.coalPrice:null,pw=has('powerUnit','cemMonth','powerPrice')?v.powerUnit*v.cemMonth*v.powerPrice:null;
+    const C=[ym+'-01',ymEnd(ym)],why=ym.slice(0,4)===String(y)?'기준 연도':C[0]>to?'QMS 없음':null,eff=why?null:effCore(B,C,c);
+    return {ym,v,coal,pw,sum:coal!=null&&pw!=null?coal+pw:null,eff,why,prev:ms[i-1]===ymAdd(ym,-1)?ms[i-1]:null};});
+}
+function costYears(rows){const by={};rows.forEach(r=>{const y=r.ym.slice(0,4),o=by[y]||(by[y]={y,n:0,ns:0,sum:0,coal:0,pw:0,eff:0,ne:0});o.n++;
+  if(r.sum!=null){o.ns++;o.sum+=r.sum;o.coal+=r.coal;o.pw+=r.pw;}if(r.eff&&r.eff.total!=null){o.eff+=r.eff.total;o.ne++;}});
+  const ys=Object.values(by).sort((a,b)=>a.y<b.y?-1:1);ys.forEach((o,i)=>{const p=ys[i-1];o.avg=o.ns?o.sum/o.ns:null;o.yoy=p&&p.y===String(+o.y-1)&&p.avg!=null&&o.avg!=null?o.avg-p.avg:null;});return ys;}
+/* 관리기준 일부만 바꿔 저장 (LSF 기준·월별 비용·감도) — 관리자, 서버면 api/settings, 파일이면 이 PC */
+async function saveCfgPart(fn,msg){
+  if(!cfgCanEdit()){toast('관리자만 바꿀 수 있습니다','warn');return false;}
+  const d=JSON.parse(JSON.stringify(CFG));fn(d);
+  if(SERVER){
+    try{const r=await fetch('api/settings',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({settings:d})});const j=await r.json().catch(()=>({}));
+      if(r.status===401&&j.login){toLogin();return false;}if(!r.ok)throw new Error(j.error||('서버 오류 ('+r.status+')'));SERVER.cfg=j.stamp;applyCfg(j.settings,{quiet:true});}
+    catch(e){toast(e.message==='Failed to fetch'?'팀 공유 서버에 연결할 수 없습니다':(e.message||'저장하지 못했습니다'),'bad');return false;}
+  }else{d.at=new Date().toISOString();d.by='이 PC';try{localStorage.setItem('b365-cfg',JSON.stringify(d));}catch(e){}applyCfg(d,{quiet:true});}
+  renderAll();toast(msg,'ok');return true;
+}
 function lsfCardHTML(){
-  const R=effRange(),rows=lsfRows(),dsd=x=>x.base&&x.cur&&x.base.sd!=null&&x.cur.sd!=null?x.cur.sd-x.base.sd:null;
-  return `<article class="card full"><div class="pv" style="justify-content:flex-start"><div class="tbl"><table class="ks"><thead><tr><th>지점</th><th class="r">관리범위</th><th class="r">기준 평균</th><th class="r">기준 표준편차</th><th class="r">최근 평균</th><th class="r">최근 표준편차</th><th class="r">편차 변화</th><th class="r">관리범위 안 (기준→최근)</th></tr></thead><tbody>
-    ${rows.map(x=>{const d=dsd(x);return `<tr><td><b>${esc(actPtName(x.pt))}</b></td><td class="r">${x.band?`${nf(x.band[0],1)}~${nf(x.band[1],1)}`:'<small>미설정</small>'}</td><td class="r num">${x.base?nf(x.base.m,1):'—'}</td><td class="r num">${x.base&&x.base.sd!=null?nf(x.base.sd,2):'—'}${x.base?` <small>${x.base.n}일</small>`:''}</td>
+  const R=effRange(),rows=lsfRows(),dsd=x=>x.base&&x.cur&&x.base.sd!=null&&x.cur.sd!=null?x.cur.sd-x.base.sd:null,ed=cfgCanEdit(),E_=ACT.lsfEd;
+  const tbl=E_?`<form id="lsfForm" class="tbl" autocomplete="off"><table class="cftbl"><thead><tr><th>지점</th><th>평가 방식</th><th>목표 LSF</th><th>허용폭 ±</th><th>최근 ${R.n}일 평균 (참고)</th></tr></thead><tbody>
+      ${rows.map(x=>{const v=E_[x.pt]||{};return `<tr data-lsfrow="${x.pt}"><td><b>${esc(actPtName(x.pt))}</b></td><td><select data-lm aria-label="${esc(actPtName(x.pt))} 평가 방식"><option value="band"${v.m==='band'?' selected':''}>목표 ± 허용폭</option><option value="sd"${v.m==='sd'?' selected':''}>변동폭 (기간 평균 ± 허용폭)</option></select></td>
+        <td><input type="text" inputmode="decimal" data-lt value="${v.t??''}" placeholder="${v.m==='sd'?'(선택)':'예: 100.0'}" aria-label="${esc(actPtName(x.pt))} 목표 LSF"></td><td><input type="text" inputmode="decimal" data-ll value="${v.tol??''}" placeholder="예: 1.5" aria-label="${esc(actPtName(x.pt))} 허용폭"></td><td class="num"><small>${x.cur?nf(x.cur.m,1):'—'}</small></td></tr>`;}).join('')}</tbody></table>
+      <div class="arow" style="margin-top:10px"><button type="button" class="btn ghost" id="lsfCancel">취소</button><button type="submit" class="btn">저장</button></div></form>`
+    :`<div class="tbl"><table class="ks"><thead><tr><th>지점</th><th class="r">관리 기준</th><th class="r">기준 평균</th><th class="r">기준 표준편차</th><th class="r">최근 평균</th><th class="r">최근 표준편차</th><th class="r">편차 변화</th><th class="r">범위 안 비율 (기준→최근)</th></tr></thead><tbody>
+    ${rows.map(x=>{const d=dsd(x);return `<tr><td><b>${esc(actPtName(x.pt))}</b></td><td class="r">${x.band?esc(bandTxt(x.pt,'LSF')):`<small>${esc(bandTxt(x.pt,'LSF'))}</small>`}</td><td class="r num">${x.base?nf(x.base.m,1):'—'}</td><td class="r num">${x.base&&x.base.sd!=null?nf(x.base.sd,2):'—'}${x.base?` <small>${x.base.n}일</small>`:''}</td>
       <td class="r num">${x.cur?nf(x.cur.m,1):'—'}</td><td class="r num">${x.cur&&x.cur.sd!=null?nf(x.cur.sd,2):'—'}${x.cur?` <small>${x.cur.n}일</small>`:''}</td><td class="r num">${d==null?'—':`<b style="color:var(--accent)">${d>0?'+':d<0?'−':'±'}${nf(Math.abs(d),2)}</b>`}</td>
-      <td class="r num">${x.band?`${pct(x.base&&x.base.inr)} → <b>${pct(x.cur&&x.cur.inr)}</b>`:'—'}</td></tr>`;}).join('')}</tbody></table></div></div>
-   <div class="meta"><span class="n">03</span><div><b>시범 과제 · 원료 LSF 편차 현황</b><small>최근 ${R.n}일(${rTxt(R.cur)}) vs 그 직전 90일(${rTxt(R.base)}) · QMS 일평균 기준(사실). 편차 변화가 −이면 줄어든 것입니다. 관리범위는 관리기준 설정에서 지점별로 넣습니다.</small></div></div></article>`;
+      <td class="r num">${x.band?`${pct(x.base&&x.base.inr)} → <b>${pct(x.cur&&x.cur.inr)}</b>`:'—'}</td></tr>`;}).join('')}</tbody></table></div>`;
+  return `<article class="card full"><div class="pv" style="justify-content:flex-start;gap:10px">${ed&&!E_?`<div class="arow" style="align-self:flex-end"><button type="button" class="btn ghost" id="lsfEdit">기준 수정</button></div>`:''}${tbl}</div>
+   <div class="meta"><span class="n">03</span><div><b>시범 과제 · 원료 LSF 편차 현황</b><small>최근 ${R.n}일(${rTxt(R.cur)}) vs 그 직전 90일(${rTxt(R.base)}) · QMS 일평균 기준(사실). 편차 변화가 −이면 줄어든 것입니다. 관리 기준은 지점마다 직접 정합니다: ‘목표 ± 허용폭’은 정해 둔 범위 안 비율, ‘변동폭’은 목표값 없이 그 기간 평균 ± 허용폭 안 비율로 봅니다(6호 기본).${ed?'':' 기준 수정은 관리자만 할 수 있습니다.'}</small></div></div></article>`;
 }
 function effCardHTML(){
-  const X=effCalc();
+  const X=effCalc(),c=X.c;
   return `<article class="card full"><div class="pv" style="justify-content:flex-start"><div class="tbl"><table class="ks effk"><thead><tr><th>항목</th><th style="text-align:left">데이터 변화 (사실)</th><th style="text-align:left">환산 (추정)</th><th class="r">월 효과 (추정)</th></tr></thead><tbody>
-    ${X.items.map(x=>`<tr><td><b>${x.n}</b></td><td style="text-align:left;white-space:normal">${esc(x.data)}</td><td style="text-align:left;white-space:normal">${esc(x.how)}<br><small>산식: ${esc(x.f)}</small>${x.miss.length?`<br><small style="color:var(--warn)">입력 필요: ${esc(x.miss.join(', '))}</small>`:''}</td><td class="r num"><b>${won(x.won)}</b></td></tr>`).join('')}
-    <tr><td><b>합계</b></td><td></td><td style="text-align:left"><small>${X.nTot}개 항목 합 · 편차가 커지면 −(추가 비용)</small></td><td class="r num"><b style="color:var(--accent)">${won(X.total)}</b></td></tr></tbody></table></div></div>
-   <div class="meta"><span class="n">04</span><div><b>효과 금액 환산 (추정)</b><small>원리: 품질 목표 평균 = 기준 + k × 표준편차 (k = ${nf(X.k,3)}). 편차가 줄면 같은 위험으로 목표를 k × Δσ만큼 옮길 수 있고, 그만큼 석탄·클링커·전력을 덜 씁니다. 단가·생산량·감도는 관리기준 설정에서 넣은 값(가정)이며, 실제 절감은 목표를 실제로 옮겼을 때만 생깁니다.</small></div></div></article>`;
+    ${X.items.map(x=>`<tr><td><b>${x.n}</b></td><td style="text-align:left;white-space:normal">${esc(x.data)}</td><td style="text-align:left;white-space:normal">${esc(x.how)}<br><small>감도 ${esc(nf(sens(x.sens).v,sens(x.sens).x.dp)+' '+sens(x.sens).x.u)} ${sensTag(x.sens)}</small><br><small>산식: ${esc(x.f)}</small>${x.miss.length?`<br><small style="color:var(--warn)">입력 필요 (05 월별 비용 기록): ${esc(x.miss.join(', '))}</small>`:''}</td><td class="r num"><b>${won(x.won)}</b></td></tr>`).join('')}
+    <tr><td><b>합계</b></td><td></td><td style="text-align:left"><small>${X.nTot}개 항목 합 · 편차가 커지면 −(추가 비용) · 단가·생산량 ${c.ym?`${ymTxt(c.ym)} 기록 기준`:'기록 없음'}</small></td><td class="r num"><b style="color:var(--accent)">${won(X.total)}</b></td></tr></tbody></table></div></div>
+   <div class="meta"><span class="n">04</span><div><b>효과 금액 환산 (추정)</b><small>원리: 품질 목표 평균 = 기준 + k × 표준편차 (k = ${nf(X.k,3)}). 편차가 줄면 같은 위험으로 목표를 k × Δσ만큼 옮길 수 있고, 그만큼 석탄·클링커·전력을 덜 씁니다. 단가·생산량은 05 월별 비용 기록의 가장 최근 달 값, 감도는 현장값이 없으면 ‘문헌값’(출처는 아래 05)입니다. 실제 절감은 목표를 실제로 옮겼을 때만 생깁니다.</small></div></div></article>`;
+}
+function costCardHTML(){
+  const ed=cfgCanEdit(),rows=costRows(),ys=costYears(rows),y=costBaseY(),f=ACT.cf,yrs=[];
+  const y0=+(((QD&&QD.from)||qTo()).slice(0,4)),y1=+qTo().slice(0,4);for(let i=y0;i<=y1;i++)yrs.push(i);
+  const form=ed?`<form class="actf" id="costForm" autocomplete="off">
+     <div class="afg costg"><label>기록할 달<input type="month" name="ym" value="${esc(f.ym)}" max="${ymAdd(todayStr().slice(0,7),1)}" required></label>
+      ${COST_M.map(([k,l,u])=>`<label><span>${l} <small>(${u})</small></span><input name="${k}" inputmode="decimal" value="${f.v[k]??''}" placeholder="미입력"></label>`).join('')}</div>
+     <div class="arow">${costMonths().includes(f.ym)?`<small class="note">${ymTxt(f.ym)} 기록이 있습니다 — 저장하면 고쳐집니다</small>`:''}<button type="submit" class="btn">이 달 저장</button></div></form>`:'';
+  const mt=rows.length?`<div class="tbl"><table class="ks costk"><thead><tr><th>월</th><th class="r">클링커 생산</th><th class="r">석탄비</th><th class="r">1종 출하</th><th class="r">분쇄 전력비</th><th class="r">합계</th><th class="r">전월 대비</th><th class="r">편차 효과 (추정)</th>${ed?'<th></th>':''}</tr></thead><tbody>
+     ${rows.slice().reverse().map(r=>{const p=r.prev&&rows.find(x=>x.ym===r.prev),dm=p&&p.sum!=null&&r.sum!=null?r.sum-p.sum:null;
+       return `<tr><td><b>${ymTxt(r.ym)}</b></td><td class="r num">${r.v.clkMonth!=null?nf(r.v.clkMonth,0)+' t':'—'}</td><td class="r num">${won(r.coal)}${r.coal!=null&&r.v.clkMonth?`<br><small>${nf(r.coal/r.v.clkMonth,0)}원/t</small>`:''}</td><td class="r num">${r.v.cemMonth!=null?nf(r.v.cemMonth,0)+' t':'—'}</td>
+        <td class="r num">${won(r.pw)}${r.pw!=null&&r.v.cemMonth?`<br><small>${nf(r.pw/r.v.cemMonth,0)}원/t</small>`:''}</td><td class="r num"><b>${won(r.sum)}</b></td><td class="r num">${wonD(dm)}</td>
+        <td class="r num">${r.why?`<small>${r.why}</small>`:`<b style="color:var(--accent)">${won(r.eff.total)}</b><br><small>${r.eff.nTot}/3개 항목</small>`}</td>
+        ${ed?`<td class="r"><span style="display:inline-flex;gap:6px"><button type="button" class="pbtn" data-cedit="${r.ym}" aria-label="${ymTxt(r.ym)} 고치기">고치기</button><button type="button" class="pbtn" data-cdel="${r.ym}" aria-label="${ymTxt(r.ym)} 지우기"${ACT.cdel===r.ym?' style="background:var(--bad);color:#fff"':''}>${ACT.cdel===r.ym?'정말 지우기':'지우기'}</button></span></td>`:''}</tr>`;}).join('')}</tbody></table></div>`
+    :`<div class="empty-st">아직 월별 비용 기록이 없습니다.${ed?' 위에서 달을 고르고 단가·원단위·생산량을 넣어 주세요.':' 관리자가 넣으면 여기에 나옵니다.'}</div>`;
+  const yt=ys.length?`<div class="tbl"><table class="ks"><thead><tr><th>연도</th><th class="r">기록</th><th class="r">석탄비</th><th class="r">분쇄 전력비</th><th class="r">합계</th><th class="r">월평균</th><th class="r">전년 대비 (월평균)</th><th class="r">편차 효과 합계 (추정)</th></tr></thead><tbody>
+     ${ys.slice().reverse().map(o=>`<tr><td><b>${o.y}년</b></td><td class="r num">${o.n}개월${o.ns<o.n?` <small>(비용 ${o.ns})</small>`:''}</td><td class="r num">${o.ns?won(o.coal):'—'}</td><td class="r num">${o.ns?won(o.pw):'—'}</td><td class="r num"><b>${o.ns?won(o.sum):'—'}</b></td><td class="r num">${won(o.avg)}</td><td class="r num">${wonD(o.yoy)}</td><td class="r num">${o.ne?`<b style="color:var(--accent)">${won(o.eff)}</b> <small>${o.ne}개월</small>`:`<small>${o.y===String(y)?'기준 연도':'—'}</small>`}</td></tr>`).join('')}</tbody></table></div>`:'';
+  const st=`<div class="tbl"><table class="ks effk"><thead><tr><th>감도</th><th class="r">적용 값</th><th style="text-align:left">구분 · 근거</th></tr></thead><tbody>${SENS.map(s=>{const v=sens(s.k);
+     return `<tr><td><b>${s.n}</b></td><td class="r num"><b>${nf(v.v,s.dp)}</b> <small>${s.u}</small></td><td style="text-align:left;white-space:normal">${sensTag(s.k)} ${v.site?'관리기준 설정에 넣은 현장값':`<a class="lnk" href="${s.url}" target="_blank" rel="noopener">${esc(s.src)}</a>${v.how?` · ${esc(v.how)}`:''}<br><small>${esc(s.note)}</small>`}</td></tr>`;}).join('')}</tbody></table></div>`;
+  return `<article class="card full"><div class="pv" style="justify-content:flex-start;gap:14px">${form}
+     <div class="tvctl" style="gap:8px;flex-wrap:wrap"><b style="font-size:14px">편차 효과 기준 연도</b><span class="seg" role="group" aria-label="편차 효과 기준 연도">${yrs.map(v=>`<button type="button" aria-pressed="${v===y}" class="${v===y?'on':''}" data-costy="${v}"${ed?'':' disabled'}>${v}년</button>`).join('')}</span><small class="note">각 달의 편차를 이 해 전체(1~12월) 편차와 비교해 그 달 단가로 환산</small></div>
+     ${mt}${yt}${st}</div>
+   <div class="meta"><span class="n">05</span><div><b>월별 비용 기록 · 연간 변화</b><small>단가·원단위·생산량은 달마다 사내 자료 값을 직접 넣어 기록합니다(${ed?'관리자 입력':'관리자만 입력'}). 석탄비 = 석탄 원단위 × 클링커 생산량 × 석탄 단가, 분쇄 전력비 = 전력 원단위 × 1종 출하량 × 전력 단가(입력값 계산 · 사실). ‘편차 효과’는 04와 같은 원리의 잠재 효과(추정)이며 실제 비용 변화에는 단가·원료·가동 변화가 함께 섞입니다. 전년 대비는 기록한 달 수가 달라도 비교되도록 월평균으로 봅니다.</small></div></div></article>`;
 }
 /* AI TF 보고 PPT (월 2회): 요약 · LSF 편차 · 조치 전후 · 효과 환산 · 근거 */
 async function exportTf(){
@@ -4057,10 +4182,10 @@ async function exportTf(){
      S.text(PM+.3,4.72,CW-.6,2.05,pts.map(t=>[['•  '+t,{}]]),{sz:12,c:C.fg2,sp:118000,gap:5});slides.push(S);}
     // 3. LSF 편차
     {const S=mkSlide();frame(S,3,'시범 과제 <em>원료 LSF 편차</em>',`최근 ${R.n}일 vs 직전 90일 · ${has}개 지점 중 <em>${red}개 감소</em>`);
-     const rows=[['지점','관리범위','기준 평균','기준 표준편차','최근 평균','최근 표준편차','편차 변화','관리범위 안 (기준→최근)']];
-     L.forEach(x=>{const d=x.base&&x.cur&&x.base.sd!=null&&x.cur.sd!=null?x.cur.sd-x.base.sd:null;rows.push([{t:actPtName(x.pt),b:1},x.band?`${nf(x.band[0],1)}~${nf(x.band[1],1)}`:'미설정',x.base?nf(x.base.m,1):'—',x.base&&x.base.sd!=null?`${nf(x.base.sd,2)} (${x.base.n}일)`:'—',x.cur?nf(x.cur.m,1):'—',x.cur&&x.cur.sd!=null?`${nf(x.cur.sd,2)} (${x.cur.n}일)`:'—',d==null?'—':{t:(d>0?'+':d<0?'−':'±')+nf(Math.abs(d),2),b:1,c:C.accent},x.band?`${pct(x.base&&x.base.inr)} → ${pct(x.cur&&x.cur.inr)}`:'—']);});
+     const rows=[['지점','관리 기준','기준 평균','기준 표준편차','최근 평균','최근 표준편차','편차 변화','범위 안 비율 (기준→최근)']];
+     L.forEach(x=>{const d=x.base&&x.cur&&x.base.sd!=null&&x.cur.sd!=null?x.cur.sd-x.base.sd:null;rows.push([{t:actPtName(x.pt),b:1},bandTxt(x.pt,'LSF'),x.base?nf(x.base.m,1):'—',x.base&&x.base.sd!=null?`${nf(x.base.sd,2)} (${x.base.n}일)`:'—',x.cur?nf(x.cur.m,1):'—',x.cur&&x.cur.sd!=null?`${nf(x.cur.sd,2)} (${x.cur.n}일)`:'—',d==null?'—':{t:(d>0?'+':d<0?'−':'±')+nf(Math.abs(d),2),b:1,c:C.accent},x.band?`${pct(x.base&&x.base.inr)} → ${pct(x.cur&&x.cur.inr)}`:'—']);});
      S.box(PM,2.05,CW,4.85);S.table(PM+.2,2.2,CW-.4,[1.9,1.2,1,1.3,1,1.3,1,1.7],rows,{rowH:.41,sz:11.5});
-     S.text(PM+.2,6.62,CW-.4,.25,`기준 ${R.base[0]}~${R.base[1]} · 최근 ${R.cur[0]}~${R.cur[1]} · 표준편차는 일평균끼리(n−1) · 관리범위 = 관리기준 설정의 사내 목표 ± 허용폭`,{sz:9,c:C.fg3});slides.push(S);}
+     S.text(PM+.2,6.62,CW-.4,.25,`기준 ${R.base[0]}~${R.base[1]} · 최근 ${R.cur[0]}~${R.cur[1]} · 표준편차는 일평균끼리(n−1) · 관리 기준 = 지점별 사내 목표 ± 허용폭, ‘변동폭’은 기간 평균 ± 허용폭(6호)`,{sz:9,c:C.fg3});slides.push(S);}
     // 4. 조치 전후
     {const S=mkSlide(),W=ACT.win,list=acts.slice(0,9);frame(S,4,`조치 <em>${acts.length}건</em>의 전후 비교`,`조치일 앞뒤 ${W}일 QMS 일평균 · 효과 판정 <em>${resN('good')}건 좋아짐</em>`);
      const rows=[['조치 일시','대상 · 항목','무엇을 바꿨나',`조치 전 ${W}일`,`조치 후 ${W}일`,'효과 판정']];
@@ -4070,20 +4195,34 @@ async function exportTf(){
      S.box(PM,2.05,CW,4.85);S.table(PM+.2,2.2,CW-.4,[1.2,2,3.4,1.7,1.7,1],rows,{rowH:Math.min(.46,4.5/rows.length),sz:11});
      if(acts.length>list.length)S.text(PM+.2,6.62,CW-.4,.25,`외 ${acts.length-list.length}건은 앱의 조치 기록(엑셀 내려받기)에 있습니다.`,{sz:9,c:C.fg3});slides.push(S);}
     // 5. 효과 환산
-    {const S=mkSlide();frame(S,5,`편차 변화의 금액 환산은 월 <em>${won(X.total)}</em>`,'<em>추정</em> — 단가·생산량·감도 가정값 기준');
-     const rows=[['항목','데이터 변화 (사실)','환산 근거 (추정)','월 효과']];X.items.forEach(x=>rows.push([{t:x.n,b:1},{t:x.data,al:'l'},{t:x.how+'\n산식: '+x.f+(x.miss.length?'\n입력 필요: '+x.miss.join(', '):''),al:'l'},{t:won(x.won),b:1}]));
+    {const S=mkSlide();frame(S,5,`편차 변화의 금액 환산은 월 <em>${won(X.total)}</em>`,`<em>추정</em> — 단가·생산량 ${X.c.ym?ymTxt(X.c.ym)+' 기록':'미기록'} · 감도 ${SENS.every(s=>sens(s.k).site)?'현장값':'문헌값 포함'}`);
+     const rows=[['항목','데이터 변화 (사실)','환산 근거 (추정)','월 효과']];X.items.forEach(x=>rows.push([{t:x.n,b:1},{t:x.data,al:'l'},{t:x.how+'\n감도: '+sensTxt(x.sens)+'\n산식: '+x.f+(x.miss.length?'\n입력 필요: '+x.miss.join(', '):''),al:'l'},{t:won(x.won),b:1}]));
      S.box(PM,2.05,CW,4.85);S.table(PM+.2,2.2,CW-.4,[1.5,3.6,5.6,1.2],rows,{rowH:1.05,sz:10.5});
-     S.text(PM+.2,6.55,CW-.4,.35,`원리: 목표 평균 = 기준 + k × 표준편차(k = ${nf(X.k,3)}). 편차가 줄면 같은 위험으로 목표를 k × Δσ 옮길 수 있음(통계 원리). 실제 절감은 목표를 실제로 옮겼을 때만 생기며, 감도 값은 현장 경험·시험값(가정)입니다.`,{sz:9,c:C.fg3,sp:105000});slides.push(S);}
-    // 6. 근거·주의
-    {const S=mkSlide();frame(S,6,'수치는 <em>QMS 데이터 계산값</em>,','금액은 <em>가정에 따른 추정</em>입니다');
+     S.text(PM+.2,6.55,CW-.4,.35,`원리: 목표 평균 = 기준 + k × 표준편차(k = ${nf(X.k,3)}). 편차가 줄면 같은 위험으로 목표를 k × Δσ 옮길 수 있음(통계 원리). 실제 절감은 목표를 실제로 옮겼을 때만 생깁니다. [문헌값] 감도의 출처는 7쪽.`,{sz:9,c:C.fg3,sp:105000});slides.push(S);}
+    // 6. 월별·연간 비용 변화
+    {const S=mkSlide(),CR=costRows(),CY=costYears(CR),last=CR.slice(-7).reverse(),ly=CY.slice(-3).reverse(),yb=costBaseY();
+     const ce=CY.length?CY[CY.length-1]:null;
+     frame(S,6,'월별 비용 기록과 <em>연간 변화</em>',ce?`${ce.y}년 ${ce.n}개월 기록 · 편차 효과 <em>${ce.ne?won(ce.eff):'—'}</em> (${yb}년 대비 추정)`:'월별 비용 기록 없음 — 조치 기록 05에서 입력');
+     const mr=[['월','클링커 생산','석탄비','1종 출하','분쇄 전력비','합계','전월 대비',`편차 효과 (${yb}년 대비·추정)`]];
+     last.forEach(r=>{const p=r.prev&&CR.find(x=>x.ym===r.prev),dm=p&&p.sum!=null&&r.sum!=null?r.sum-p.sum:null;mr.push([{t:ymTxt(r.ym),b:1},r.v.clkMonth!=null?nf(r.v.clkMonth,0)+' t':'—',won(r.coal),r.v.cemMonth!=null?nf(r.v.cemMonth,0)+' t':'—',won(r.pw),{t:won(r.sum),b:1},wonD(dm),r.why?r.why:{t:`${won(r.eff.total)} (${r.eff.nTot}/3)`,b:1,c:C.accent}]);});
+     if(!last.length)mr.push(['','',{t:'기록 없음',al:'l'},'','','','','']);
+     const yr=[['연도','기록','석탄비','분쇄 전력비','합계','월평균','전년 대비 (월평균)','편차 효과 합계 (추정)']];
+     ly.forEach(o=>yr.push([{t:o.y+'년',b:1},`${o.n}개월`,o.ns?won(o.coal):'—',o.ns?won(o.pw):'—',{t:o.ns?won(o.sum):'—',b:1},won(o.avg),wonD(o.yoy),o.ne?{t:`${won(o.eff)} (${o.ne}개월)`,b:1,c:C.accent}:(o.y===String(yb)?'기준 연도':'—')]));
+     if(!ly.length)yr.push(['','','','','','','','']);
+     S.box(PM,2.05,CW,4.85);S.table(PM+.2,2.2,CW-.4,[1,1.3,1.3,1.3,1.4,1.4,1.3,2.4],mr,{rowH:.36,sz:10.5});
+     const ty=2.2+.36*mr.length+.22;S.table(PM+.2,ty,CW-.4,[1,1.3,1.3,1.3,1.4,1.4,1.3,2.4],yr,{rowH:.36,sz:10.5});
+     S.text(PM+.2,6.55,CW-.4,.35,'석탄비 = 석탄 원단위 × 클링커 생산량 × 석탄 단가, 분쇄 전력비 = 전력 원단위 × 1종 출하량 × 전력 단가 (사내 입력값 계산). 편차 효과는 그 달 편차를 기준 연도 편차와 비교해 그 달 단가로 환산한 잠재 효과(추정). 전년 대비는 월평균 비교.',{sz:9,c:C.fg3,sp:105000});slides.push(S);}
+    // 7. 근거·주의
+    {const S=mkSlide();frame(S,7,'수치는 <em>QMS 데이터 계산값</em>,','금액은 <em>가정에 따른 추정</em>입니다');
      const c=costCfg(),rows=[['구분','내용']];
      rows.push(['데이터','QMS(LIMS) 일평균 — 원료밀 출구·킬른 요입 LSF, 클링커 f-CaO, 시멘트밀 Blaine, 1종 출하 28일 강도(로트)']);
      rows.push(['비교 기간',`최근 ${R.n}일(${R.cur[0]}~${R.cur[1]}) vs 직전 90일(${R.base[0]}~${R.base[1]}) · 각 기간 5일(로트) 이상일 때만 계산`]);
      rows.push(['조치 전후',`조치 당일 제외, 앞뒤 ${ACT.win}일 일평균의 평균·표준편차(n−1)`]);
-     rows.push(['관리범위',`LSF: ${Object.keys(CFG.lsf||{}).length?Object.entries(CFG.lsf).map(([k,x])=>`${actPtName(k)} ${x.t}±${x.tol}`).join(', '):'미설정'} · f-CaO: ${fcaoTxt()}`]);
-     rows.push(['환산 가정',COST_F.map(([k,l,u])=>`${l.replace('감도 · ','')} ${c[k]!=null?nf(c[k],k==='k'?3:k.startsWith('s')?2:0)+(u?' '+u:''):'미입력'}`).join(' · ')]);
+     rows.push(['관리 기준',`LSF: ${Object.keys(CFG.lsf||{}).length?Object.keys(CFG.lsf).map(k=>`${actPtName(k)} ${lsfMode(k)==='sd'?'변동폭 ±'+CFG.lsf[k].tol:CFG.lsf[k].t+'±'+CFG.lsf[k].tol}`).join(', '):'미설정'} · f-CaO: ${fcaoTxt()}`]);
+     rows.push(['단가·생산량',c.ym?`${ymTxt(c.ym)} 기록: `+COST_M.map(([k,l,u,,,dp])=>`${l} ${c[k]!=null?nf(c[k],dp)+' '+u:'미입력'}`).join(' · '):'월별 비용 기록 없음']);
+     rows.push(['감도',SENS.map(x=>{const v=sens(x.k);return `${x.n} ${nf(v.v,x.dp)} ${x.u} [${v.site?'현장값':'문헌값 — '+x.src+(v.how?' · '+v.how:'')}]`;}).join('\n')+`\n여유 배수 k = ${nf(c.k,3)} (정규분포 단측 95%)`]);
      rows.push(['주의','표준편차는 일평균끼리라 시료 하나하나의 편차보다 작음. 같은 기간의 다른 변화(원료·운전·정지)가 결과에 섞일 수 있음. 금액은 목표를 실제로 옮겼을 때의 잠재 효과(추정)']);
-     S.box(PM,2.05,CW,4.85);S.table(PM+.2,2.2,CW-.4,[1.4,10],rows.map((r,i)=>i?[{t:r[0],c:C.fg3,b:1},{t:r[1],al:'l'}]:[{t:r[0]},{t:r[1],al:'l'}]),{rowH:.66,sz:10.5,al:'l'});slides.push(S);}
+     S.box(PM,2.05,CW,4.85);S.table(PM+.2,2.2,CW-.4,[1.4,10],rows.map((r,i)=>i?[{t:r[0],c:C.fg3,b:1},{t:r[1],al:'l'}]:[{t:r[0]},{t:r[1],al:'l'}]),{rowH:.5,sz:9.5,al:'l'});slides.push(S);}
     const name=`Blue365_AI_TF_보고_${ymd(made)}.pptx`;saveBlob(pptxPack(slides),name);toast(`${name} 를 내려받았습니다 (다운로드 폴더)`,'ok');}
   catch(e){console.error(e);toast('파일을 만들지 못했습니다: '+(e&&e.message||e),'bad');}
   EXPORTING=false;
@@ -4097,6 +4236,14 @@ function actXlsx(){
         res?res[0]:'판정 전',r.resNote||'',r.by||'',r.ts?r.ts.replace('T',' '):''];});
     const S=[{name:'조치 기록',cols:[17,18,10,12,40,40,9,11,11,8,11,11,8,11,24,18,18],freeze:3,rows:[[{v:'Blue365 조치 기록 · 조치 앞뒤 7일 QMS 일평균 비교',s:XL.T}],[{v:`작성 ${ymd(made)} ${hhmm(made)} · QMS 데이터 ~${(QD&&QD.to)||'-'} · 조치 당일 제외 · 표준편차는 일평균끼리(n−1)`,s:XL.G}],
       H(['조치 일시','대상','항목','종류','무엇을 바꿨나','왜','목표값','조치 전 평균','조치 전 표준편차','조치 전 일수','조치 후 평균','조치 후 표준편차','조치 후 일수','효과 판정','판정 메모','기록','기록 시각']),...rows]}];
+    const CR=costRows(),CY=costYears(CR),yb=costBaseY(),W=v=>v==null?null:{v:Math.round(v),s:XL.N0||XL.N2},effOf=(r,k)=>{if(!r.eff)return null;const x=r.eff.items.find(i=>i.key===k);return x?W(x.won):null;};
+    S.push({name:'월별 비용',cols:[10,...COST_M.map(()=>13),15,15,15,15,15,15,15,15,30],freeze:3,rows:[[{v:`Blue365 월별 비용 기록 · 편차 효과는 ${yb}년 대비(추정)`,s:XL.T}],[{v:'석탄비 = 석탄 원단위 × 클링커 생산량 ÷ 1000 × 석탄 단가 · 분쇄 전력비 = 전력 원단위 × 1종 출하량 × 전력 단가 (입력값 계산) · 편차 효과 = 그 달 편차 vs 기준 연도 편차, 그 달 단가 적용',s:XL.G}],
+      H(['월',...COST_M.map(([,l,u])=>`${l} (${u})`),'석탄비 (원)','분쇄 전력비 (원)','합계 (원)','전월 대비 (원)','효과·연료 (원)','효과·혼합재 (원)','효과·전력 (원)','효과 합계 (원)','비고']),
+      ...CR.map(r=>{const p=r.prev&&CR.find(x=>x.ym===r.prev);return [r.ym,...COST_M.map(([k])=>r.v[k]??null),W(r.coal),W(r.pw),W(r.sum),W(p&&p.sum!=null&&r.sum!=null?r.sum-p.sum:null),effOf(r,'fuel'),effOf(r,'mix'),effOf(r,'power'),r.eff?W(r.eff.total):null,r.why||''];})]});
+    S.push({name:'연간 비용',cols:[10,10,16,16,16,16,18,18,12],freeze:3,rows:[[{v:'Blue365 연간 비용 변화',s:XL.T}],[{v:'전년 대비는 기록한 달 수가 달라도 비교되도록 월평균 차이 · 편차 효과는 추정',s:XL.G}],
+      H(['연도','기록 개월','석탄비 (원)','분쇄 전력비 (원)','합계 (원)','월평균 (원)','전년 대비 월평균 (원)','편차 효과 합계 (원)','효과 개월']),...CY.map(o=>[o.y,o.n,o.ns?W(o.coal):null,o.ns?W(o.pw):null,o.ns?W(o.sum):null,W(o.avg),W(o.yoy),o.ne?W(o.eff):null,o.ne])]});
+    S.push({name:'감도 근거',cols:[34,10,16,10,60,60],freeze:3,rows:[[{v:'효과 금액 환산 감도 · 현장값이 없으면 문헌값',s:XL.T}],[{v:`여유 배수 k = ${(CFG.cost||{}).k??COST_DEF.k} · 작성 ${ymd(made)}`,s:XL.G}],
+      H(['감도','적용 값','단위','구분','근거 (문헌)','비고']),...SENS.map(x=>{const v=sens(x.k);return [x.n,v.v,x.u,v.site?'현장값':'문헌값',v.site?'관리기준 설정 입력':x.src+' · '+x.url,v.site?'':[v.how,x.note].filter(Boolean).join(' · ')];})]});
     const name=`Blue365_조치기록_${ymd(made)}.xlsx`;saveBlob(xlsxBook(S),name);toast(`${name} 를 내려받았습니다 (다운로드 폴더)`,'ok');}
   catch(e){console.error(e);toast('파일을 만들지 못했습니다: '+(e&&e.message||e),'bad');}
 }
@@ -5065,12 +5212,14 @@ function renderCfg(){
   $('#cfBody').innerHTML=`<div class="banner">${ic('info')}${ed?(SERVER?'기준을 바꾸면 모든 접속자 화면에 20초 안에 반영됩니다.':'기준은 이 PC의 브라우저에 저장됩니다.'):'보기 전용입니다.'}<span>${ed?'KS 값은 KS L 5201 원문과 대조한 뒤 ‘확인’에 표시하세요. 표시하지 않은 값은 화면에 * (추정)로 나옵니다.':'관리자만 바꿀 수 있습니다.'}${CFG.at?` 마지막 변경: ${esc(CFG.by||'')} ${esc(String(CFG.at).replace('T',' ').slice(0,16))}`:' 지금은 기본값(예시)입니다.'}</span></div>
    <div class="sect">클링커 f-CaO 사내 관리기준</div>
    <div class="cfgrid"><div class="field"><label for="cfT">목표 (%)</label><input id="cfT" inputmode="decimal" value="${CFG.fcao.target}"${dis}></div><div class="field"><label for="cfTol">허용폭 ± (%)</label><input id="cfTol" inputmode="decimal" value="${CFG.fcao.tol}"${dis}></div><div class="field"><label for="cfW">‘주의’로 보는 이탈 비율 (%)</label><input id="cfW" inputmode="decimal" value="${CFG.fcao.warnRate}"${dis}></div></div>
-   <div class="sect">원료 LSF 사내 관리기준 <small>목표 ± 허용폭 · 빈칸은 기준 없음 · 조치 기록의 ‘관리범위 안 비율’에 씀</small></div>
-   <div class="tbl"><table class="cftbl"><thead><tr><th>지점</th><th>목표 LSF</th><th>허용폭 ±</th><th>범위</th></tr></thead><tbody>${LSF_PTS.map(k=>{const x=(CFG.lsf||{})[k]||{};
-     return `<tr><td>${actPtName(k)}</td><td><input type="text" inputmode="decimal" data-lsft="${k}" value="${x.t??''}" aria-label="${actPtName(k)} LSF 목표"${dis}></td><td><input type="text" inputmode="decimal" data-lsfl="${k}" value="${x.tol??''}" aria-label="${actPtName(k)} LSF 허용폭"${dis}></td><td><small>${x.t!=null?`${nf(x.t-x.tol,1)} ~ ${nf(x.t+x.tol,1)}`:'—'}</small></td></tr>`;}).join('')}</tbody></table></div>
-   <div class="sect">효과 금액 환산 기준 <small>조치 기록의 ‘효과 금액 환산(추정)’에 씀 · 빈칸이면 그 항목은 계산하지 않음</small></div>
-   <div class="cfgrid cost">${COST_F.map(([k,l,u])=>{const v=(CFG.cost||{})[k];return `<div class="field"><label for="cc_${k}">${l}${u?` (${u})`:''}</label><input id="cc_${k}" data-cost="${k}" inputmode="decimal" value="${v??''}" placeholder="${k==='k'?'1.645 (기본)':'미입력'}"${dis}></div>`;}).join('')}</div>
-   <div class="note">단가·원단위·생산량은 사내 자료 값을 넣습니다. ‘감도’는 현장 경험값이나 시험 결과를 넣는 칸이며, 넣은 값에 따라 결과가 크게 달라지므로 보고 자료에 가정으로 함께 표시됩니다. k 기본 1.645는 정규분포 단측 95%(통계)입니다.</div>
+   <div class="sect">원료 LSF 사내 관리기준 <small>지점별로 직접 정함 · 빈칸은 기준 없음 · 조치 기록의 ‘범위 안 비율’에 씀 (조치 기록 03 카드에서도 고칠 수 있음)</small></div>
+   <div class="tbl"><table class="cftbl"><thead><tr><th>지점</th><th>평가 방식</th><th>목표 LSF</th><th>허용폭 ±</th><th>범위</th></tr></thead><tbody>${LSF_PTS.map(k=>{const x=(CFG.lsf||{})[k]||{},m=lsfMode(k);
+     return `<tr><td>${actPtName(k)}</td><td><select data-lsfm="${k}" aria-label="${actPtName(k)} 평가 방식"${dis}><option value="band"${m==='band'?' selected':''}>목표 ± 허용폭</option><option value="sd"${m==='sd'?' selected':''}>변동폭</option></select></td><td><input type="text" inputmode="decimal" data-lsft="${k}" value="${x.t??''}" aria-label="${actPtName(k)} LSF 목표"${dis}></td><td><input type="text" inputmode="decimal" data-lsfl="${k}" value="${x.tol??''}" aria-label="${actPtName(k)} LSF 허용폭"${dis}></td><td><small>${esc(bandTxt(k,'LSF'))}</small></td></tr>`;}).join('')}</tbody></table></div>
+   <div class="note">‘변동폭’은 목표값 없이 그 기간 평균 ± 허용폭 안에 든 비율로 봅니다(6호 기본 — 평균 위치보다 흔들림을 봄).</div>
+   <div class="sect">효과 금액 환산 · 감도 <small>비워 두면 문헌값을 쓰고 화면·보고서에 ‘문헌값’으로 표시 · 현장 시험값이 있으면 넣기</small></div>
+   <div class="cfgrid cost">${SENS.map(x=>{const v=(CFG.cost||{})[x.k],L=sens(x.k);return `<div class="field"><label for="cc_${x.k}">${x.n} (${x.u})</label><input id="cc_${x.k}" data-cost="${x.k}" inputmode="decimal" value="${v??''}" placeholder="문헌값 ${x.k==='sMix'?nf(sMixLit().v,x.dp):nf(x.lit,x.dp)}"${dis}><small class="note" style="margin:4px 0 0">문헌: ${esc(x.src)}</small></div>`;}).join('')}
+    <div class="field"><label for="cc_k">여유 배수 k (평균 = 기준 + k × 표준편차)</label><input id="cc_k" data-cost="k" inputmode="decimal" value="${(CFG.cost||{}).k??''}" placeholder="1.645 (기본)"${dis}></div></div>
+   <div class="note">단가·원단위·생산량은 달마다 바뀌므로 <b>조치 기록 → 05 월별 비용 기록</b>에서 달별로 넣고 기록합니다. k 기본 1.645는 정규분포 단측 95%(통계)입니다.</div>
    <div class="sect">킬른·원료밀 정지·보수 기간 <small>DCS가 없을 때 가동률·생산 계산과 현재 가동 상태에 씀 · ‘가동 중단’ 기간의 분석 시료는 업로드할 때 입력 오류로 제외</small></div>
    <div class="tbl"><table class="cftbl"><thead><tr><th>설비</th><th>시작일</th><th>종료일</th><th>구분</th><th>메모</th><th></th></tr></thead><tbody>${(CFG.down||[]).map((x,i)=>`<tr data-dn="${i}">
      <td><select data-dk aria-label="설비"${dis}>${DOWN_UNITS.map(([v,t])=>`<option value="${v}"${x.k===v?' selected':''}>${t}</option>`).join('')}</select></td>
@@ -5105,9 +5254,10 @@ function readCfg(quiet){
   if(bad.length){toast(`값을 확인해 주세요: ${bad.slice(0,3).join(', ')}`,'warn');return null;}
   base.down=$$('#cfBody [data-dn]').map(tr=>({k:tr.querySelector('[data-dk]').value,from:tr.querySelector('[data-df]').value,to:tr.querySelector('[data-dt]').value,kind:tr.querySelector('[data-dkind]').value,note:tr.querySelector('[data-dnote]').value.trim()}));
   const badD=base.down.findIndex(x=>x.from&&x.to&&x.from>x.to);if(badD>=0){toast(`정지·보수 기간 ${badD+1}번째 줄: 시작일이 종료일보다 늦습니다`,'warn');return null;}
-  base.lsf={};LSF_PTS.forEach(k=>{const t=$(`[data-lsft="${k}"]`).value.trim(),l=$(`[data-lsfl="${k}"]`).value.trim();if(!t&&!l)return;
-    const tv=Number(t.replace(/,/g,'')),lv=Number(l.replace(/,/g,''));if(!t||!l||!isFinite(tv)||!isFinite(lv)||tv<80||tv>120||lv<0.1||lv>10){bad.push(actPtName(k)+' LSF');return;}base.lsf[k]={t:tv,tol:lv};});
-  base.cost={};COST_F.forEach(([k,l,,lo,hi])=>{const t=$(`[data-cost="${k}"]`).value.trim();if(!t){base.cost[k]=null;return;}const v=Number(t.replace(/,/g,''));if(!isFinite(v)||v<lo||v>hi){bad.push(l);return;}base.cost[k]=v;});
+  base.lsf={};LSF_PTS.forEach(k=>{const t=$(`[data-lsft="${k}"]`).value.trim(),l=$(`[data-lsfl="${k}"]`).value.trim(),m=$(`[data-lsfm="${k}"]`).value;if(!t&&!l)return;
+    const tv=t?Number(t.replace(/,/g,'')):null,lv=Number(l.replace(/,/g,''));if(!l||!isFinite(lv)||lv<0.1||lv>10||(tv!=null&&(!isFinite(tv)||tv<80||tv>120))||(m==='band'&&tv==null)){bad.push(actPtName(k)+' LSF');return;}
+    base.lsf[k]={t:tv,tol:lv};if(m!==(LSF_SD_DEF.includes(k)?'sd':'band'))base.lsf[k].m=m;});
+  const by=(base.cost||{}).baseY??null;base.cost={baseY:by};[...SENS.map(x=>[x.k,x.n,x.lo,x.hi]),['k','여유 배수 k',0,5]].forEach(([k,l,lo,hi])=>{const t=$(`[data-cost="${k}"]`).value.trim();if(!t){base.cost[k]=null;return;}const v=Number(t.replace(/,/g,''));if(!isFinite(v)||v<lo||v>hi){bad.push(l);return;}base.cost[k]=v;});
   if(bad.length){toast(`값을 확인해 주세요: ${bad.slice(0,3).join(', ')}`,'warn');return null;}
   base.ks[cfgProd]=K;base.inh[cfgProd]=I;return base;
 }
