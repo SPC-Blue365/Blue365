@@ -221,6 +221,42 @@ def sokbo_clean(v, depth=0):
     raise ValueError("출하속보 형식이 올바르지 않습니다")
 
 
+# ---- 킬른 운전일보 (UNIERP ‘운전일지Data조회’ 기간조회 → 화면이 집계한 결과만 저장, 원본·근무자 이름은 받지 않음) ----
+def kop_path() -> Path:
+    return STORE.dir / "kop.json"
+
+
+def kop_read():
+    """킬른 운전일보 집계 — (내용, 버전). 없으면 (None, None)"""
+    try:
+        with SETTINGS_LOCK:
+            d = json.loads(kop_path().read_text("utf-8"))
+        return d, (d.get("meta") or {}).get("version")
+    except (OSError, ValueError, AttributeError):
+        return None, None
+
+
+def kop_clean(v, depth=0):
+    """운전일보 집계 정리: 사전·목록·문자·숫자만, 문자열은 꺾쇠 등 제거·길이 제한, 크기 제한"""
+    if depth > 6:
+        raise ValueError("운전일보 구조가 너무 깊습니다")
+    if v is None or isinstance(v, bool):
+        return v
+    if isinstance(v, (int, float)):
+        return None if v != v or v in (float("inf"), float("-inf")) else v
+    if isinstance(v, str):
+        return re.sub(r"[<>`&\"']", "", v)[:120]
+    if isinstance(v, list):
+        if len(v) > 4000:
+            raise ValueError("운전일보 목록이 너무 깁니다")
+        return [kop_clean(x, depth + 1) for x in v]
+    if isinstance(v, dict):
+        if len(v) > 60:
+            raise ValueError("운전일보 항목이 너무 많습니다")
+        return {re.sub(r"[^\w가-힣:.\-]", "", str(k))[:40]: kop_clean(x, depth + 1) for k, x in v.items()}
+    raise ValueError("운전일보 형식이 올바르지 않습니다")
+
+
 # ---- 출하속보 재고 기록 (날짜별, 해당일 24시 기준) — 전일 대비 변동·추이용 ----
 SOKHIST_KEEP = 400
 
@@ -2601,7 +2637,7 @@ def backup_once() -> Path | None:
         return None
     BACKUP_DIR.mkdir(parents=True, exist_ok=True)
     src = STORE.dir
-    names = [n for n in ("users.json", "settings.json", "latest.json", "sokbo.json", "sokbo_hist.json", "yard.json", "yard_hist.json", "ships.json", "ship_voyages.json") if (src / n).exists()] + sorted(f.name for f in src.glob("audit*.log"))
+    names = [n for n in ("users.json", "settings.json", "latest.json", "sokbo.json", "sokbo_hist.json", "yard.json", "yard_hist.json", "ships.json", "ship_voyages.json", "kop.json") if (src / n).exists()] + sorted(f.name for f in src.glob("audit*.log"))
     if not names:
         return None
     tmp = out.with_suffix(".tmp")
@@ -3019,7 +3055,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             m = STORE.meta or {}
             return self._send(200, {"app": "blue365", "version": m.get("version"), "meta": STORE.meta,
-                                    "needKey": bool(KEY), "watch": bool(WATCH), "urls": TEAM_URLS, "auth": True, "page": page_build(), "cfg": settings_read()[1], "sokbo": sokbo_read()[1], "yard": yard_read()[1], "yardWatch": dict(YWATCH) if YWATCH["on"] else None,
+                                    "needKey": bool(KEY), "watch": bool(WATCH), "urls": TEAM_URLS, "auth": True, "page": page_build(), "cfg": settings_read()[1], "sokbo": sokbo_read()[1], "yard": yard_read()[1], "kop": kop_read()[1], "yardWatch": dict(YWATCH) if YWATCH["on"] else None,
                                     "sokboWatch": {k: SWATCH[k] for k in ("on", "folder", "every", "last", "ok", "err", "got")},
                                     "mms": {**{k: v for k, v in MMS.items() if k != "alarmed"}, "t": MMSV["t"], "now": dt.datetime.now().isoformat(timespec="seconds")} if MMS["on"] else None})
         if path == "/api/settings":
@@ -3051,6 +3087,11 @@ class Handler(BaseHTTPRequestHandler):
             if not self._need("viewer"):
                 return
             return self._send(200, {"ships": ships_read(), "voyages": voyages_read()})
+        if path == "/api/kop":
+            if not self._need("viewer"):
+                return
+            d, _ = kop_read()
+            return self._send(200, d or {"kop": None, "meta": None})
         if path == "/api/sokbo":
             if not self._need("viewer"):
                 return
@@ -3105,7 +3146,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if path == "/api/dataset":
                 return self._upload()
-            body = self._body(8 * 1024 * 1024 if path == "/api/mms/tags" else 64 * 1024)
+            body = self._body(8 * 1024 * 1024 if path in ("/api/mms/tags", "/api/kop") else 64 * 1024)
         except OverflowError:
             return self._send(413, {"error": "보낸 내용이 너무 큽니다"})
         except (ValueError, UnicodeDecodeError) as e:
@@ -3134,6 +3175,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._sokhist(body)
         if path == "/api/yard":
             return self._yard(body)
+        if path == "/api/kop":
+            return self._kop(body)
         if path == "/api/mms/tags":
             return self._mmstags(body)
         if path == "/api/ships":
@@ -3239,6 +3282,47 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(409, {"error": "지금 서버의 출하속보와 다릅니다"})
         ok = sokhist_put(str(b.get("date", "")), b.get("stock"), "pdf")
         return self._send(200, {"ok": ok, "hist": sokhist_read()})
+
+    def _kop(self, b):
+        """킬른 운전일보 올리기 (편집 이상, 본인 비밀번호 다시 확인) → data/kop.json. kop 가 null 이면 지움"""
+        u = self._need("editor")
+        if not u:
+            return
+        if KEY and not hmac.compare_digest(self.headers.get("X-Upload-Key", "").encode(), KEY.encode()):
+            return self._send(401, {"error": "업로드 비밀번호(서버 --key)가 맞지 않습니다"})
+        if not USERS.verify(u["id"], b.get("password")):
+            USERS.log(u["id"], "업로드 비밀번호 틀림", "킬른 운전일보", self.ip)
+            return self._send(401, {"error": "비밀번호가 맞지 않습니다 (업로드 확인)"})
+        try:
+            k = kop_clean(b.get("kop"))
+            if k is not None:
+                if not isinstance(k, dict) or k.get("kind") != "kop" or not isinstance(k.get("kilns"), dict) or not isinstance(k.get("streams"), dict):
+                    raise ValueError("운전일보 형식이 올바르지 않습니다")
+                if any(not re.fullmatch(r"K[3-7]", str(x)) for x in k["kilns"]):
+                    raise ValueError("호기 이름이 올바르지 않습니다")
+        except ValueError as e:
+            return self._send(400, {"error": str(e)})
+        now = dt.datetime.now()
+        fn = re.sub(r"[<>`\\/:*?\"|]", "", str((b.get("meta") or {}).get("fileName") or ""))[:200]
+        meta = {"version": now.strftime("%Y%m%d%H%M%S%f"), "uploadedAt": now.isoformat(timespec="seconds"),
+                "uploadedBy": f"{u['dept']} {u['name']}", "fileName": fn, "source": "upload"}
+        p = kop_path()
+        with SETTINGS_LOCK:
+            if k is not None:   # 이번에 올린 호기만 바꾸고 나머지 호기는 그대로 둠
+                try:
+                    old = (json.loads(p.read_text("utf-8")) or {}).get("kop") or {}
+                except (OSError, ValueError):
+                    old = {}
+                if isinstance(old, dict):
+                    for f in ("kilns", "streams", "atm"):
+                        if isinstance(old.get(f), dict) and isinstance(k.get(f), dict):
+                            k[f] = {**old[f], **k[f]}
+            tmp = p.with_suffix(".tmp")
+            tmp.write_text(json.dumps({"kop": k, "meta": meta}, ensure_ascii=False, separators=(",", ":")), "utf-8")
+            os.replace(tmp, p)
+        kl = ",".join(sorted((k or {}).get("kilns", {}))) or "지움"
+        USERS.log(u["id"], "킬른 운전일보 업로드", f"보관 {kl} · {fn[:80]}", self.ip)
+        self._send(200, {"ok": True, "kop": k, "meta": meta})
 
     def _sokbo(self, b):
         """출하속보 올리기 (편집 이상, 본인 비밀번호 다시 확인) → data/sokbo.json"""

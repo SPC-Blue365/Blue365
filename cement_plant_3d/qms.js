@@ -2,6 +2,8 @@
  * 브라우저와 Node(18+) 공용 · 외부 라이브러리 없음.
  *   QMS.readXlsx(ArrayBuffer)        → { 시트명: [[행 값...], ...] }
  *   QMS.build(sheets, {now})          → 압축 분석 데이터셋 (화면이 쓰는 형식)
+ *   QMS.readXls(ArrayBuffer)          → { 시트명: [[행 값...], ...] }  (예전 엑셀 .xls — UNIERP 내려받기)
+ *   QMS.kop([{name, sheets}])         → 킬른 운전일보(UNIERP ‘운전일지Data조회’ 기간조회) 집계
  * 시트 종류는 이름이 아니라 3행 머리글로 알아봅니다(시트 이름을 바꿔도 됨).
  */
 (function (root) {
@@ -332,6 +334,159 @@
     };
   }
 
-  const api = { VERSION, readXlsx, build, unitOf, product, H };
+
+  /* ---------------- .xls (BIFF8, 예전 엑셀) 읽기 — UNIERP 내려받기 파일용 ----------------
+     복합 문서(CFB) → ‘Workbook’ 스트림 → 시트별 셀 (문자열·숫자). 서식·수식 식은 읽지 않고 값만 */
+  function cfbStream(u8, want) {
+    const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+    const sig = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
+    if (u8.length < 512 || sig.some((b, i) => u8[i] !== b)) throw new Error('예전 엑셀(.xls) 파일 형식이 아닙니다.');
+    const ss = 1 << dv.getUint16(0x1E, true), mss = 1 << dv.getUint16(0x20, true), cutoff = dv.getUint32(0x38, true);
+    const off = n => (n + 1) * ss, u32 = o => dv.getUint32(o, true);
+    const fatSecs = []; for (let i = 0; i < 109; i++) { const v = u32(0x4C + i * 4); if (v < 0xFFFFFFFA) fatSecs.push(v); }
+    let di = u32(0x44), guard = 0;
+    while (di < 0xFFFFFFFA && guard++ < 1e5) { const o = off(di); for (let i = 0; i < ss / 4 - 1; i++) { const v = u32(o + i * 4); if (v < 0xFFFFFFFA) fatSecs.push(v); } di = u32(o + ss - 4); }
+    const fat = new Uint32Array(fatSecs.length * ss / 4); fatSecs.forEach((sec, k) => { const o = off(sec); for (let i = 0; i < ss / 4; i++) fat[k * ss / 4 + i] = o + i * 4 + 4 <= u8.length ? u32(o + i * 4) : 0xFFFFFFFE; });
+    const chain = (start, tbl) => { const out = []; let n = start, g = 0; while (n < 0xFFFFFFFA && g++ < tbl.length + 1) { out.push(n); n = tbl[n]; } return out; };
+    const readBig = (start, size) => { const secs = chain(start, fat), b = new Uint8Array(secs.length * ss); secs.forEach((n, i) => b.set(u8.subarray(off(n), Math.min(u8.length, off(n) + ss)), i * ss)); return b.subarray(0, size); };
+    const dir = readBig(u32(0x30), Infinity), ents = [];
+    for (let o = 0; o + 128 <= dir.length; o += 128) {
+      const nl = dir[o + 0x40] | (dir[o + 0x41] << 8); let nm = ''; for (let i = 0; i + 1 < Math.min(nl, 64) - 1; i += 2) nm += String.fromCharCode(dir[o + i] | (dir[o + i + 1] << 8));
+      const d2 = new DataView(dir.buffer, dir.byteOffset + o, 128);
+      ents.push({ nm, type: dir[o + 0x42], start: d2.getUint32(0x74, true), size: d2.getUint32(0x78, true) });
+    }
+    const e = ents.find(x => x.type === 2 && want.includes(x.nm)); if (!e) throw new Error('엑셀 통합 문서(Workbook)를 찾지 못했습니다.');
+    if (e.size >= cutoff) return readBig(e.start, e.size);
+    const root = ents.find(x => x.type === 5), mini = readBig(root.start, root.size);
+    const mfSecs = chain(u32(0x3C), fat), mf = new Uint32Array(mfSecs.length * ss / 4); mfSecs.forEach((sec, k) => { for (let i = 0; i < ss / 4; i++) mf[k * ss / 4 + i] = u32(off(sec) + i * 4); });
+    const ms = chain(e.start, mf), b = new Uint8Array(ms.length * mss); ms.forEach((n, i) => b.set(mini.subarray(n * mss, n * mss + mss), i * mss)); return b.subarray(0, e.size);
+  }
+  function readXls(buf) {
+    const wb = cfbStream(new Uint8Array(buf), ['Workbook', 'Book']), dv = new DataView(wb.buffer, wb.byteOffset, wb.byteLength);
+    const recs = []; for (let o = 0; o + 4 <= wb.length;) { const t = dv.getUint16(o, true), n = dv.getUint16(o + 2, true); recs.push([t, o + 4, n]); o += 4 + n; }
+    const u16s = (o, n, wide) => { let s = ''; if (wide) for (let i = 0; i < n; i++) s += String.fromCharCode(dv.getUint16(o + i * 2, true)); else for (let i = 0; i < n; i++) s += String.fromCharCode(wb[o + i]); return s; };
+    const sheets = [], sst = [], byPos = new Map(recs.map((r, i) => [r[1] - 4, i]));
+    for (let i = 0; i < recs.length; i++) {
+      const [t, o, n] = recs[i];
+      if (t === 0x0085) { const cch = wb[o + 6], fl = wb[o + 7]; sheets.push({ pos: dv.getUint32(o, true), name: u16s(o + 8, cch, fl & 1) }); }
+      else if (t === 0x00FC) {   // SST + CONTINUE: 글자가 CONTINUE로 넘어가면 그 앞에 1바이트(16비트 여부)가 다시 붙음
+        const segs = [[o, o + n]]; for (let j = i + 1; j < recs.length && recs[j][0] === 0x003C; j++) segs.push([recs[j][1], recs[j][1] + recs[j][2]]);
+        let si = 0, p = o + 8; const total = dv.getUint32(o + 4, true);
+        const fix = () => { while (si < segs.length - 1 && p >= segs[si][1]) { si++; p = segs[si][0]; } };
+        const skip = k => { while (k > 0) { fix(); const take = Math.min(k, segs[si][1] - p); p += take; k -= take; if (take === 0 && si >= segs.length - 1) break; } };
+        for (let k = 0; k < total; k++) {
+          fix(); if (si >= segs.length - 1 && p >= segs[si][1]) break;
+          const cch = dv.getUint16(p, true); p += 2; fix(); let fl = wb[p++]; let rich = 0, ext = 0;
+          if (fl & 8) { fix(); rich = dv.getUint16(p, true); p += 2; } if (fl & 4) { fix(); ext = dv.getUint32(p, true); p += 4; }
+          let str = '', left = cch;
+          while (left > 0) {
+            if (p >= segs[si][1]) { if (si >= segs.length - 1) break; si++; p = segs[si][0]; fl = wb[p++]; }
+            const w = fl & 1 ? 2 : 1, can = Math.min(left, Math.floor((segs[si][1] - p) / w));
+            str += u16s(p, can, w === 2); p += can * w; left -= can; if (can === 0 && left > 0 && si >= segs.length - 1) break;
+          }
+          skip(rich * 4 + ext); sst.push(str);
+        }
+      }
+    }
+    const rk = v => { let x; if (v & 2) x = v >> 2; else { const b = new DataView(new ArrayBuffer(8)); b.setUint32(0, v & 0xFFFFFFFC); b.setUint32(4, 0); x = b.getFloat64(0); } return v & 1 ? x / 100 : x; };
+    const out = {};
+    for (const sh of sheets) {
+      let i = byPos.get(sh.pos); if (i == null) continue; const rows = [];
+      const put = (r, c, v) => { (rows[r] || (rows[r] = []))[c] = v; };
+      for (i++; i < recs.length; i++) {
+        const [t, o, n] = recs[i]; if (t === 0x000A) break;
+        const r = dv.getUint16(o, true), c = dv.getUint16(o + 2, true);
+        if (t === 0x00FD) put(r, c, sst[dv.getUint32(o + 6, true)] ?? null);
+        else if (t === 0x0203) put(r, c, dv.getFloat64(o + 6, true));
+        else if (t === 0x027E) put(r, c, rk(dv.getUint32(o + 6, true)));
+        else if (t === 0x00BD) { const last = dv.getUint16(o + n - 2, true); for (let k = 0; k <= last - c; k++) put(r, c + k, rk(dv.getUint32(o + 4 + k * 6 + 2, true))); }
+        else if (t === 0x0204) { const cch = dv.getUint16(o + 6, true), fl = wb[o + 8]; put(r, c, u16s(o + 9, cch, fl & 1)); }
+        else if (t === 0x0006) { if (dv.getUint16(o + 12, true) !== 0xFFFF) put(r, c, dv.getFloat64(o + 6, true));
+          else if (wb[o + 6] === 0 && i + 1 < recs.length && recs[i + 1][0] === 0x0207) { const [, o2] = recs[i + 1], cch = dv.getUint16(o2, true); put(r, c, u16s(o2 + 3, cch, wb[o2 + 2] & 1)); }
+          else if (wb[o + 6] === 1) put(r, c, !!wb[o + 8]); }
+        else if (t === 0x0205) put(r, c, wb[o + 7] ? null : !!wb[o + 6]);
+      }
+      out[sh.name] = Array.from(rows, x => x ? Array.from(x, v => v === undefined ? null : v) : []);
+    }
+    return out;
+  }
+
+  /* ---------------- 킬른 운전일보 (UNIERP ‘운전일지Data조회’ 기간조회) ----------------
+     파일 1개 = 호기 1기 (머리글에 호기가 없어 파일 이름의 ‘4K’·‘5K’… 로 호기를 정함). 근무자 이름 열은 읽지 않음.
+     양식 A(4·5호): 공정값을 짝수 시각에만 적음(홀수 시각 0) → 짝수 시각만. 양식 B(6·7호): 매시.
+     가스분석: ‘요구’ = 요입구 (현장 확인 2026-12-18), CO 단위 % (현장 확인). 6·7호 O2 10.0 고정 = 분석계 고장 (현장 확인) → 뺌.
+     값 정리: 원료 투입량의 0 = 정지(실제 값), 나머지 0 = 미기록. 있을 수 없는 값(O2 21 초과, CO 10 초과, 촛점온도 0 이하·2000 이상)은 뺌.
+     소성 분위기(시각별): 판정 O2 < 1 → 환원, CO ≥ 0.5 → 혼재, O2 ≥ 3(A)·4(B) → 강산화, 나머지 산화, 판정 O2 없음 → 고장·결측
+       판정 위치 A = 요입구 O2·CO, B = 3단출구 O2·CO(A/B 평균). 기준값은 경험칙(잠정) */
+  const KOP_VER = 1, KOP_F = ['feed', 'bzt', 'o2', 'co', 'nox', 'rpm', 'o2x', 'cox'];
+  const KOP_MAP = {
+    A: { feed: [/^운전현황원료FEEDING투입량$/], rpm: [/^KILN회전수$/], bzt: [/^KILN촛점온도$/], o2: [/^GAS분석KILN요구O2$/], co: [/^GAS분석KILN요구CO$/],
+         nox: [/^GAS분석KILN요구NOX$/], o2x: [/^GAS분석2단출구O2$/], cox: [/^GAS분석2단출구CO$/] },
+    B: { feed: [/^운전현황원료H\dF01$/], rpm: [/^KILN회전수L\dS31$/], bzt: [/^KILN촛점온도L\dT01$/], o2: [/^GAS분석요구O2$/],
+         o2x: [/^GAS분석3단출구O2\(A\)$/, /^GAS분석3단출구O2\(B\)$/], cox: [/^GAS분석3단출구COK\dQ04\(A\)$/, /^GAS분석3단출구COK\dQ02\(B\)$/] }
+  };
+  const KOP_CRIT = { A: { pos: '요입구', o2lo: 1, cohi: 0.5, o2hi: 3 }, B: { pos: '3단출구 A/B', o2lo: 1, cohi: 0.5, o2hi: 4 } };
+  const KOP_VALID = { o2: [0, 21], o2x: [0, 21], co: [0, 10], cox: [0, 10], bzt: [0, 1999.999] };
+  const KOP_CAT = ['환원', '혼재', '산화', '강산화', '고장·결측'];
+  function kopFile(name, sheets) {
+    const m = String(name).match(/(\d)\s*K/i) || String(name).match(/(\d)\s*호/);
+    let rows = null; for (const r of Object.values(sheets || {})) if (Array.isArray(r) && r[0] && String(r[0][0] ?? '').replace(/\s/g, '') === '근무일자') { rows = r; break; }
+    if (!rows) throw new Error(`${name}: 운전일지Data조회 기간조회 파일이 아닙니다 (첫 칸 ‘근무일자’가 없음)`);
+    if (!m || !/[3-7]/.test(m[1])) throw new Error(`${name}: 파일 이름에서 호기를 찾지 못했습니다 — 이름에 ‘4K’처럼 호기 번호를 넣어 주세요`);
+    const unit = 'K' + m[1], lab = rows[0].map(h => String(h ?? '').replace(/[\s|]/g, ''));
+    const cD = lab.indexOf('근무일자'), cH = lab.indexOf('근무시간');
+    if (cH < 0) throw new Error(`${name}: ‘근무시간’ 열이 없습니다`);
+    const fam = lab.some(x => /^KILN회전수L\dS31$/.test(x) || x.includes('3단출구')) ? 'B' : 'A';
+    const cols = {}; for (const f of KOP_F) cols[f] = (KOP_MAP[fam][f] || []).map(re => lab.findIndex(x => re.test(x))).filter(i => i >= 0);
+    const miss = KOP_F.filter(f => (KOP_MAP[fam][f] || []).length && cols[f].length < KOP_MAP[fam][f].length);
+    const seen = new Map(); let fail = 0, oor = 0;
+    for (let r = 1; r < rows.length; r++) {
+      const row = rows[r]; if (!row) continue;
+      const day = dayOf(row[cD]), h = num(row[cH]); if (!day || h == null || h < 0 || h > 23 || h !== Math.floor(h)) continue;
+      if (fam === 'A' && h % 2) continue;
+      const o = { day, ts: tsOf(day, h * 60) };
+      for (const f of KOP_F) {
+        let vs = cols[f].map(i => num(row[i])).filter(v => v != null);
+        if (f === 'feed') vs = vs.filter(v => v >= 0); else vs = vs.filter(v => v !== 0);
+        if (fam === 'B' && (f === 'o2' || f === 'o2x')) { const n0 = vs.length; vs = vs.filter(v => v < 9.995); fail += n0 - vs.length; }
+        if (KOP_VALID[f]) { const [lo, hi] = KOP_VALID[f], n0 = vs.length; vs = vs.filter(v => v > lo && v <= hi); oor += n0 - vs.length; }
+        o[f] = vs.length ? r5(vs.reduce((a, b) => a + b, 0) / vs.length) : null;
+      }
+      const rec = ['rpm', 'bzt', 'o2', 'o2x'].some(f => o[f] != null), C = KOP_CRIT[fam], jo = fam === 'A' ? o.o2 : o.o2x, jc = fam === 'A' ? o.co : o.cox;
+      o.atm = !rec ? -1 : jo == null ? 4 : jo < C.o2lo ? 0 : (jc != null && jc >= C.cohi) ? 1 : jo >= C.o2hi ? 3 : 2;
+      seen.set(o.ts, o);   // 같은 날·시 두 번이면 뒤의 것
+    }
+    const list = [...seen.values()].sort((a, b) => a.ts - b.ts);
+    if (!list.length) throw new Error(`${name}: 날짜·시간 행이 없습니다`);
+    // 마지막 날 뒤쪽의 빈 시각(내려받은 시각 이후, 아직 입력 전 — 모두 0) 은 정지가 아니므로 뺌. 마지막 날에 기록이 하나도 없으면 그대로 둠
+    const lastDay = list[list.length - 1].day;
+    if (list.some(o => o.day === lastDay && o.atm >= 0)) while (list.length > 1) { const o = list[list.length - 1]; if (o.day === lastDay && o.atm < 0 && !(o.feed > 0)) list.pop(); else break; }
+    return { unit, fam, list, miss, fail, oor, file: String(name).replace(/[<>&"'`]/g, '').slice(0, 80) };
+  }
+  function kop(files) {
+    const by = {}, warn = [];
+    for (const { name, sheets } of files) { const k = kopFile(name, sheets); if (by[k.unit]) warn.push(`${k.unit.slice(1)}호 파일이 2개입니다 — ${k.file}을(를) 씁니다.`); by[k.unit] = k; }
+    const streams = {}, atm = {}, kilns = {};
+    for (const [u, k] of Object.entries(by)) {
+      const L = k.list, days = new Map();
+      for (const o of L) { let d = days.get(o.day); if (!d) { d = { n: 0, s: {}, c: {}, a: [0, 0, 0, 0, 0] }; days.set(o.day, d); } d.n++; if (o.atm >= 0) d.a[o.atm]++;
+        for (const f of KOP_F) if (o[f] != null) { d.s[f] = (d.s[f] || 0) + o[f]; d.c[f] = (d.c[f] || 0) + 1; } }
+      const last = L[L.length - 1], recentFrom = last.ts - 13 * 1440, statFrom = last.ts - 89 * 1440, st = {};
+      for (const o of L) if (o.ts >= statFrom) for (const f of KOP_F) if (o[f] != null) { const a = st[f] || (st[f] = [0, 0, 0]); a[0] += o[f]; a[1] += o[f] * o[f]; a[2]++; }
+      for (const f in st) { const [s, q, c] = st[f], mm = s / c; st[f] = [r5(mm), r5(Math.sqrt(Math.max(0, q / c - mm * mm))), c]; }
+      streams['dcs:' + u] = { f: KOP_F, df: KOP_F, kop: 1, fam: k.fam,
+        d: [...days.entries()].map(([day, d]) => [day, d.n, ...KOP_F.map(f => d.c[f] ? r5(d.s[f] / d.c[f]) : null)]),
+        r: L.filter(o => o.ts >= recentFrom).slice(-400).map(o => [o.ts, ...KOP_F.map(f => o[f]), '', '']), st,
+        last: { ts: last.ts, grade: '', product: '', silo: '', siloRaw: '' } };
+      atm[u] = { fam: k.fam, crit: KOP_CRIT[k.fam], cat: KOP_CAT, d: [...days.entries()].map(([day, d]) => [day, ...d.a]) };
+      const ds = [...days.keys()], allD = Math.round((dayMs(ds[ds.length - 1]) - dayMs(ds[0])) / 864e5) + 1;
+      kilns[u] = { fam: k.fam, file: k.file, from: ds[0], to: ds[ds.length - 1], days: ds.length, gap: allD - ds.length, hours: L.length,
+        rec: L.filter(o => o.atm >= 0).length, fail: k.fail, oor: k.oor, miss: k.miss, lastTs: last.ts };
+      if (k.miss.length) warn.push(`${u.slice(1)}호: 머리글에서 ${k.miss.join(', ')} 열을 찾지 못했습니다 (양식이 바뀌었을 수 있음).`);
+    }
+    return { v: KOP_VER, kind: 'kop', built: new Date().toISOString(), kilns, streams, atm, warn };
+  }
+
+  const api = { VERSION, readXlsx, readXls, build, kop, KOP_VER, unitOf, product, H };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.QMS = api;
 })(typeof window !== 'undefined' ? window : globalThis);

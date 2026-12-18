@@ -296,6 +296,11 @@ a{color:inherit;text-decoration:none}
 .chip small{display:block;font-size:11px;color:var(--fg3)}
 .chip b{font-size:14px}
 .chip.s-warn b{color:var(--warn)} .chip.s-bad b{color:var(--bad)}
+.kv .atmrow{align-items:flex-start}
+.atmrow dd{display:flex;flex-direction:column;align-items:flex-end;gap:4px;min-width:0}
+.kv .atmbar{display:flex;justify-content:flex-start;gap:0;padding:0;border:0;width:150px;max-width:100%;height:8px;border-radius:4px;overflow:hidden;background:var(--idle-soft)}
+.atmbar i{display:block;height:100%;background:var(--accent)}
+.atmtx{font-size:11.5px;color:var(--fg2);white-space:normal;text-align:right}
 .kv .kvg{display:block;font-size:11.5px;font-weight:700;color:var(--fg3);padding:14px 0 2px;border-bottom:0;letter-spacing:.3px}
 .kv .kvg:first-child{padding-top:0}
 td.st-warn{color:var(--warn);font-weight:700} td.st-bad{color:var(--bad);font-weight:700}
@@ -984,7 +989,7 @@ let QAUTO=[];
 const qmsFresh=()=>!QD||('autoEnd' in QD)||(QMETA&&QMETA.source==='embedded');   // 재가동 판단이 들어간 집계인지 (2026-11-23 이후 화면)
 function runWhy(id){
   const e=E[id];if(!e)return '';const t=todayStr();
-  const f=e.params&&e.params.feed;if(e.kiln&&f&&f.has)return f.v<=1?`정지 <small>(DCS 원료 투입량 ${nf(f.v,1)} t/h)</small>`:'가동 <small>(DCS 원료 투입량)</small>';
+  const f=e.params&&e.params.feed,fs=f&&f.kop?`운전일보 원료 투입량 ${f.time?stamp(f.time):''}`:'DCS 원료 투입량';if(e.kiln&&f&&f.has)return f.v<=1?`정지 <small>(${fs} ${nf(f.v,1)} t/h)</small>`:`가동 <small>(${fs})</small>`;
   const x=(CFG.down||[]).find(x=>{const to=x.to||autoTo(x);return x.k===id&&(!x.from||t>=x.from)&&(!to||t<=to);});
   const a=QAUTO.find(y=>y.k===id);
   if(x)return `${x.kind==='repair'?'보수':'정지'} <small>(관리기준 설정 ${x.from?sokDay(x.from):'처음'}~${x.to?sokDay(x.to):''}${!x.to&&x.from&&x.kind==='stop'?(qmsFresh()?' · 데이터상 재가동 없음':' · 예전 집계라 재가동 판단 안 됨'):''})</small>`;
@@ -1080,8 +1085,10 @@ function kilnEq(d,i){
     ...(B?{kw:MO('주모터 전력','kW',0,g2)}:{}),   /* 6·7호: MMS 킬른 구동 전력 (부하 %는 정격 받으면) */
     o2:P('킬른 입구 O₂','%',2.6+v*.2,1.5,4.0,1,.06,{src:dk,fld:'o2',...g2}),
     co:P('킬른 입구 CO','ppm',180+v*60,null,800,0,25,{ev:1,min:0,src:dk,fld:'co',mult:10000,...g2}),
-    nox:P('킬른 입구 NOx','ppm',820+v*40,null,1200,0,15,g2),
-    rpm:P('회전수','rpm',[3.6,3.7,3.7,4.0,4.1][i],null,null,1,.02,g2),
+    nox:P('킬른 입구 NOx','ppm',820+v*40,null,1200,0,15,{src:dk,fld:'nox',...g2}),
+    o2x:QA(B?'3단출구 O₂ (A·B 평균)':'2단출구 O₂','%',1,dk,'o2x',{spc:0,kopOnly:1,...g2}),   /* 킬른 운전일보(UNIERP)에서만 — 6·7호 소성 분위기 판정 위치 */
+    cox:QA(B?'3단출구 CO (A·B 평균)':'2단출구 CO','%',2,dk,'cox',{spc:0,kopOnly:1,...g2}),
+    rpm:P('회전수','rpm',[3.6,3.7,3.7,4.0,4.1][i],null,null,1,.02,{src:dk,fld:'rpm',...g2}),
     feed:P('원료 투입량','t/h',feed,B?null:Math.round(feed*.9),B?null:Math.round(feed*1.07),0,1.5*sc,{src:dk,fld:'feed',...g2}),
     coal:P('석탄 투입량','t/h',Math.round(feed*.09*10)/10,null,null,1,.15*sc,{src:dk,fld:'coal',...g2}),
     mload:P('주모터 부하','%',74+v*3,null,95,0,.8,{min:0,max:100,src:dk,fld:'mload',...g2}),
@@ -2021,7 +2028,7 @@ const _v=typeof THREE!=='undefined'?new THREE.Vector3():null;
 let TAGF=0,NOTAGS=false;   // NOTAGS: 설비·차량 이름표 숨김 (지도 오른쪽 이름표 버튼)
 /* 이름표 비킬 자리 후보: 원래 위치에서 가까운 순 (위아래 한 칸이 좌우 한 칸보다 가까움) */
 const TAG_CAND=(()=>{const c=[];for(let j=-5;j<=4;j++)for(let i=-2;i<=2;i++)c.push([i,j]);return c.sort((a,b)=>(Math.abs(a[1])+Math.abs(a[0])*1.3+(a[1]>0?.1:0))-(Math.abs(b[1])+Math.abs(b[0])*1.3+(b[1]>0?.1:0)));})();
-if(/[?&]debug\b/.test(location.search))window.B365DBG={get EQOBJ(){return EQOBJ;},get EQ(){return EQ;},isStopped,openTV,get TAG(){return TAG;},get cam(){return cam;},get camera(){return camera;},get FERR(){return FERR;},get KILNS(){return KILNS;},get TRUCKS(){return TRUCKS;},get scene(){return scene;},homeView:()=>homeView(),get HAUL(){return HAUL;},get FLOWS(){return FLOWS;},get DHV(){return DHV;},get PORTV(){return PORTV;},flyTo:(x,z,d,th)=>flyTo(x,z,d,th)};   // 시험용 (주소에 ?debug 일 때만)
+if(/[?&]debug\b/.test(location.search))window.B365DBG={get EQOBJ(){return EQOBJ;},get EQ(){return EQ;},isStopped,openTV,get TAG(){return TAG;},get cam(){return cam;},get camera(){return camera;},get FERR(){return FERR;},get KILNS(){return KILNS;},get TRUCKS(){return TRUCKS;},get scene(){return scene;},homeView:()=>homeView(),get HAUL(){return HAUL;},get FLOWS(){return FLOWS;},get DHV(){return DHV;},get PORTV(){return PORTV;},flyTo:(x,z,d,th)=>flyTo(x,z,d,th),get E(){return E;},get KOP(){return KOP;},pick:id=>select({type:'eq',id}),kilnDay,runWhy,dataNote};   // 시험용 (주소에 ?debug 일 때만)
 function placeTags(){
   const st=$('#stage');const w=st.clientWidth,h=st.clientHeight;
   if(BLAST.ph)QRY_DEF.forEach(d=>{const t=TAG['eq'+d.id],sm=t&&t.querySelector('small');if(sm&&sm.textContent!==BLAST.ph){sm.textContent=BLAST.ph;t._w=0;}});   // 발파 초읽기 글자를 먼저 바꾸고 이름표 자리 잡기
@@ -2265,11 +2272,11 @@ async function tvParamGet(e,k,from,to){
   const p=e.params[k],kind=tvKind(p),lo=dayDate(from).getTime(),hi=dayDate(to).getTime()+864e5,inR=t=>t>=lo&&t<hi;
   const base={unit:p.unit||'',dp:p.dp??1,lo:p.lo??null,hi:p.hi??null,label:p.label,kind};
   if(kind==='qms'){
-    const s=QD.streams[p.src],m=p.mult||1,fi=s.f.indexOf(p.fld),di=s.df.indexOf(p.fld),src=p.src.startsWith('dcs:')?'DCS (QMS 파일)':'QMS 분석';
+    const s=QD.streams[p.src],m=p.mult||1,fi=s.f.indexOf(p.fld),di=s.df.indexOf(p.fld),src=s.kop?'킬른 운전일보 (UNIERP)':p.src.startsWith('dcs:')?'DCS (QMS 파일)':'QMS 분석';
     const raw=fi<0?[]:s.r.filter(r=>r[1+fi]!=null).map(r=>[tsDate(r[0]).getTime(),r[1+fi]*m]);
     if(raw.length&&from>=ymd(new Date(raw[0][0]))&&(hi-lo)/864e5<=14)return {...base,pts:raw.filter(x=>inR(x[0])),gran:'시료값',src,daily:false};
     return {...base,pts:di<0?[]:s.d.filter(x=>x[2+di]!=null&&x[0]>=from&&x[0]<=to).map(x=>[dayDate(x[0]).getTime(),x[2+di]*m]),gran:'일평균',src,daily:true,
-      note:raw.length?'시료값은 QMS 마지막 날짜 기준 최근 14일만 있어, 그보다 긴 기간은 일평균으로 보여 줍니다.':''};
+      note:raw.length?(s.kop?'시각별 값은 운전일보 마지막 날짜 기준 최근 14일만 있어, 그보다 긴 기간은 일평균으로 보여 줍니다.':'시료값은 QMS 마지막 날짜 기준 최근 14일만 있어, 그보다 긴 기간은 일평균으로 보여 줍니다.'):''};
   }
   if(kind==='mms'){
     let pts=[],gran='10분 평균',err='';
@@ -2452,8 +2459,26 @@ document.addEventListener('keydown',ev=>{if(ev.key==='Escape'&&!$('#tvModal').hi
 function kvRows(e){
   let g=null;
   return Object.entries(e.params).filter(([k,p])=>!p.chem&&k!==e.bar).map(([k,p])=>{const s=pStatus(p);let h='';if(p.grp&&p.grp!==g){g=p.grp;h=`<div class="kvg">${g}</div>`;}
-    const src=p.ana?(p.has?`QMS ${stamp(p.time)}`:(p.lastTs?`최근 14일 시료 없음 · 마지막 ${stamp(tsDate(p.lastTs))}`:'QMS 시료 없음')):(p.has?(p.sok?`출하속보 ${sokAt()}`:p.yd?`재고현황 ${stamp(p.time)}`:`${p.mms?'MMS 실측':'DCS'} ${stamp(p.time)}`):(p.mo?'MMS 연결 시 표시':''));
+    const src=p.ana?(p.has?`${p.kop?'운전일보':'QMS'} ${stamp(p.time)}`:p.kopOnly?(p.lastTs?`최근 14일 기록 없음 · 마지막 ${stamp(tsDate(p.lastTs))}`:'운전일보를 올리면 표시'):(p.lastTs?`최근 14일 시료 없음 · 마지막 ${stamp(tsDate(p.lastTs))}`:'QMS 시료 없음')):(p.has?(p.sok?`출하속보 ${sokAt()}`:p.yd?`재고현황 ${stamp(p.time)}`:`${p.mms?'MMS 실측':p.kop?'운전일보':'DCS'} ${stamp(p.time)}`):(p.mo?'MMS 연결 시 표시':''));
     return h+`<div><dt><i class="s-${s}"></i>${p.label}</dt><dd class="num">${fv(p)}<small>${p.unit}</small>${p.lo!=null||p.hi!=null||src?`<span class="lim">${[p.lo!=null||p.hi!=null?limTxt(p):'',src].filter(Boolean).join(' · ')}</span>`:''}</dd></div>`;}).join('');
+}
+/* 소성 분위기 (킬른 운전일보) — 마지막 기록일·최근 30일·올해 */
+function atmBlock(id){
+  const a=KOP&&KOP.atm&&KOP.atm[id];if(!a||!a.d.length)return '';
+  const last=a.d[a.d.length-1][0],y0=last.slice(0,4)+'-01-01',addD=(d,n)=>ymd(new Date(dayDate(d).getTime()+n*864e5));
+  let ld=null;for(let i=a.d.length-1;i>=0;i--){const r=a.d[i];if(r[1]+r[2]+r[3]+r[4]>0){ld=r;break;}}
+  const C=a.crit||{},cats=['환원','혼재','산화','강산화'],op=[.25,.5,.75,1];
+  const row=(lab,x)=>{if(!x||!x.j)return `<div><dt>${lab}</dt><dd><small>판정한 시각 없음${x&&x.t[4]?` · 고장·결측 ${nf(x.t[4])}시각`:''}</small></dd></div>`;
+    const pc=x.t.slice(0,4).map(v=>v/x.j*100);
+    return `<div class="atmrow"><dt>${lab} <small>${nf(x.j)}시각${x.fail?` · 고장·결측 ${nf(x.fail*100,0)}%`:''}</small></dt><dd><div class="atmbar" role="img" aria-label="${cats.map((c,i)=>c+' '+nf(pc[i],0)+'%').join(', ')}">${pc.map((v,i)=>v>0?`<i style="width:${v}%;opacity:${op[i]}" data-tip="${cats[i]} ${nf(v,1)}%"></i>`:'').join('')}</div>
+      <span class="atmtx">${cats.map((c,i)=>`${c} <b class="num">${nf(pc[i],0)}%</b>`).join(' · ')}</span></dd></div>`;};
+  const day=ld?(()=>{const t=ld.slice(1,5),m=Math.max(...t);return m>0?cats[t.indexOf(m)]:'—';})():'—';
+  return `<div class="sect">소성 분위기 <small>운전일보 · ${a.fam==='B'?'3단출구 O₂·CO':'요입구 O₂·CO'} 기준 · ~${sokDay(last)}</small></div>
+  <dl class="kv">
+   <div><dt>마지막 기록일 판정 <small>${ld?sokDay(ld[0])+' · 가장 많은 판정':''}</small></dt><dd><b>${day}</b></dd></div>
+   ${row('최근 30일',kopAtm(id,addD(last,-29),last))}${row('올해',kopAtm(id,y0,last))}
+  </dl>
+  <div class="note">시각별 판정: O₂ ${C.o2lo??1}% 미만 환원 · CO ${C.cohi??0.5}% 이상 혼재 · O₂ ${C.o2hi??(a.fam==='B'?4:3)}% 이상 강산화 · 나머지 산화 (기준값은 경험칙 · 잠정). 비율은 판정한 시각 기준이며, ${a.fam==='B'?'O₂ 10.0 고정값(분석계 고장)과 ':''}빈 값은 ‘고장·결측’으로 따로 셉니다.</div>`;
 }
 function chemBlock(id){
   if(isStopped(E[id]))return `<div class="sect">클링커 화학</div><div class="note">${E[id].kiln}호는 가동 중단 중이라 최근 클링커 시료가 없습니다.</div>`;
@@ -2486,10 +2511,10 @@ function renderDetail(){
      <div class="dp-act"><button type="button" data-act="fly" aria-label="이 설비로 이동" data-tip="이 설비로 이동">${ic('target')}</button><button type="button" data-act="close" aria-label="닫기">${ic('x')}</button></div></div>
     <div class="dp-st"><span class="badge s-${stCls(e,s)}">${stName(e,s)}</span><span>${head}</span></div>
     <div class="barrow"><div class="bl"><span>${e.barLabel}</span><b class="num">${fv(bp,0)}%</b></div><div class="bar"><i class="s-${pStatus(bp)==='ok'?'act':pStatus(bp)}" style="width:${bw(bp)}%"></i></div></div>
-    ${off(pp)||isStopped(e)?`<div class="spark tvhit" data-tv="p:${e.id}:${e.primary}" role="button" tabindex="0" aria-label="${pp.label} 기간 그래프 열기"><div class="sh"><span>${pp.label}</span><b>${isStopped(e)?(heatUp(e)?'승온 중':'가동 중단'):pp.mo?'MMS 연결 시 표시':'최근 시료 없음'}</b></div></div>`:`<div class="spark tvhit" data-tv="p:${e.id}:${e.primary}" role="button" tabindex="0" aria-label="${pp.label} 기간 그래프 열기"><div class="sh"><span>${pp.label} · ${pp.has?(pp.sok?`출하속보 일별 ${new Set(pp.times.map(t=>+t)).size}일 · 24시 기준`:pp.yd?`재고현황 품위 · ${stamp(pp.time)}`:`${pp.mms?'MMS 실측':'QMS'} 최근 ${pp.hist.length}개 · ${stamp(pp.time)}`):'최근 2분 (가상)'}</span><b class="num">${nf(pp.v,pp.dp)} ${pp.unit}</b></div>${sparkSVG(pp)}</div>`}
+    ${off(pp)||isStopped(e)?`<div class="spark tvhit" data-tv="p:${e.id}:${e.primary}" role="button" tabindex="0" aria-label="${pp.label} 기간 그래프 열기"><div class="sh"><span>${pp.label}</span><b>${isStopped(e)?(heatUp(e)?'승온 중':'가동 중단'):pp.mo?'MMS 연결 시 표시':'최근 시료 없음'}</b></div></div>`:`<div class="spark tvhit" data-tv="p:${e.id}:${e.primary}" role="button" tabindex="0" aria-label="${pp.label} 기간 그래프 열기"><div class="sh"><span>${pp.label} · ${pp.has?(pp.sok?`출하속보 일별 ${new Set(pp.times.map(t=>+t)).size}일 · 24시 기준`:pp.yd?`재고현황 품위 · ${stamp(pp.time)}`:`${pp.mms?'MMS 실측':pp.kop?'운전일보':'QMS'} 최근 ${pp.hist.length}개 · ${stamp(pp.time)}`):'최근 2분 (가상)'}</span><b class="num">${nf(pp.v,pp.dp)} ${pp.unit}</b></div>${sparkSVG(pp)}</div>`}
     <dl class="kv">${kvRows(e)}</dl>
     ${routeBlock(e)}${supplyBlock(e)}${yardBlock(e)}${portBlock(e)}
-    ${e.kiln?chemBlock(e.id):''}
+    ${e.kiln?atmBlock(e.id)+chemBlock(e.id):''}
     ${e.id==='LAB'?`<div class="sect">28일 강도 예측 <small>가상 모델</small></div><dl class="kv"><div><dt>28일 압축강도 (${cement().m28?'실측':'예측'})</dt><dd class="num">${cement().s28==null?'—':nf(cement().s28,1)}<small>MPa</small><span class="lim">KS L 5201 1종 42.5 이상</span></dd></div></dl>`:''}
     ${smp.length?`<div class="sect">관련 시료</div><dl class="kv">${smp.map(x=>`<div><dt>${x.id} · ${x.what}</dt><dd><span class="badge ${SMP_BADGE[x.st]}">${x.st}</span></dd></div>`).join('')}</dl>`:''}
     <div class="note">${dataNote()}</div>`;
@@ -2568,7 +2593,7 @@ function lineKpis(L){
   const sn=ks.filter(isStopped).map(e=>e.kiln+'호'+(heatUp(e)?'(승온 중)':'')).join('·'),hn=ks.filter(heatUp).map(e=>e.kiln+'호').join('·');
   return [
    tpd==null?{ic:'factory',l:`클링커 생산 (${TAB[L].name})`,v:'—',u:'t/d',s:'공정값 시트에 원료 투입량을 올리면 표시',tip:'호기별 원료 투입량 × 24 ÷ 환산계수'}:
-    {ic:'factory',l:`클링커 생산 (${TAB[L].name})`,v:nf(tpd),u:'t/d',d:rd?`${tpd>=rd?'▲':'▼'} ${nf(Math.abs(tpd/rd*100-100),1)}%`:'',dc:tpd>=rd?'up':'dn',s:`가동 ${run.length}/${ks.length}기${hn?` · ${hn} 승온 중`:''} · 설계 ${nf(rd)} t/d 대비 · 가상`,tip:`호기별 원료 투입량 × 24 ÷ 원료/클링커 환산계수 ${CLK_FACTOR} (설비값 가상)`+(sn?` · ${sn} 가동 중단 제외`:'')},
+    {ic:'factory',l:`클링커 생산 (${TAB[L].name})`,v:nf(tpd),u:'t/d',d:rd?`${tpd>=rd?'▲':'▼'} ${nf(Math.abs(tpd/rd*100-100),1)}%`:'',dc:tpd>=rd?'up':'dn',s:`가동 ${run.length}/${ks.length}기${hn?` · ${hn} 승온 중`:''} · 설계 ${nf(rd)} t/d 대비 · ${ks.some(e=>e.params.feed.kop&&e.params.feed.has)?'운전일보':'가상'}`,tip:`호기별 원료 투입량 × 24 ÷ 원료/클링커 환산계수 ${CLK_FACTOR} (${ks.some(e=>e.params.feed.kop&&e.params.feed.has)?'킬른 운전일보 마지막 기록, 없는 호기는 가상':'설비값 가상'})`+(sn?` · ${sn} 가동 중단 제외`:'')},
    {ic:'gauge',l:'원료밀 (R/M)',v:`${rmOn.length}/${rms.length}`,u:'기 가동',s:load==null?'부하 데이터 없음':`평균 부하 ${nf(load,0)}%`,tip:'부하 5% 초과를 가동으로 봅니다. '+rms.map(e=>e.name).join(', ')},
    !fk.length?{ic:'flask',l:'f-CaO (라인 평균)',v:'—',u:'%',s:'최근 14일 QMS 클링커 시료 없음',tip:'가동 호기 클링커 f-CaO, 설계용량 가중평균'}:
     {ic:'flask',l:'f-CaO (라인 평균)',v:nf(fV/fW,2),u:'%',d:fSt==='ok'?'정상':ST[fSt],dc:fSt==='ok'?'up':'dn',s:`최고 ${fMax.kiln}호 ${nf(fMax.params.fcao.v,2)}% · QMS`,tip:'QMS 클링커 시트의 최근 시료 f-CaO, 설계용량 가중평균. 상태는 가장 나쁜 호기 기준'},
@@ -3076,7 +3101,7 @@ function runCard(){
   if(!cal)return Object.assign(c,{v:'—',d:'가동 중단',dc:'nt',s:`${perTxt(r)} · 기간 내내 가동 중단`,tip:'관리기준 설정의 정지 기간에 들어 있습니다.'});
   if(val!=='all'&&!hrs)return Object.assign(c,{v:'0',d:'가동 중단',dc:'nt',s:`${perTxt(r)} · ${src}`,tip:`${E[val].kiln}호 킬른은 기간 내 가동 기록이 없습니다.`});
   const sn=ids.map((id,i)=>[id,ps[i]]).filter(x=>x[1]&&x[1].stopD).map(x=>E[x[0]].kiln+'호').join('·');
-  return Object.assign(c,{v:nf(rate,1),s:`${perTxt(r)} · 정지 ${nf(down,0)}시간${rep?`(보수 ${nf(rep,0)})`:''}${sn?` · ${sn} 중단 기간 제외`:''}${src==='DCS'?' · DCS':''}`,tip:`(달력시간 − 정지시간) ÷ 달력시간. ${src==='DCS'?'DCS 원료 투입량 > 1 t/h인 날을 가동으로 봄':'설비값 가상'}${rep?` · 보수 ${nf(rep,0)}시간은 정지 시간에 포함`:''}${sn?` · 가동 중단 기간(${sn})은 달력시간에서 뺌`:''}${''?` · 장기 가동 중단 ${sn}은 공장 평균에서 제외`:''}`});
+  return Object.assign(c,{v:nf(rate,1),s:`${perTxt(r)} · 정지 ${nf(down,0)}시간${rep?`(보수 ${nf(rep,0)})`:''}${sn?` · ${sn} 중단 기간 제외`:''}${src==='DCS'?' · DCS':''}`,tip:`(달력시간 − 정지시간) ÷ 달력시간. ${src==='DCS'?'DCS·운전일보 원료 투입량 일평균 > 1 t/h인 날을 가동으로 봄':'설비값 가상'}${rep?` · 보수 ${nf(rep,0)}시간은 정지 시간에 포함`:''}${sn?` · 가동 중단 기간(${sn})은 달력시간에서 뺌`:''}${''?` · 장기 가동 중단 ${sn}은 공장 평균에서 제외`:''}`});
 }
 /* 카드: f-CaO (기간 평균, 사내 관리기준 대비) */
 function fcCard(L){
@@ -3161,7 +3186,8 @@ function bullet(name,v,dom,band,dp,tip){
   <div class="blt-s"><span>${dom[0]}</span><span>관리 ${band[0]}~${band[1]}</span><span>${dom[1]}</span></div></div>`;
 }
 function dataNote(){
-  return `분석값은 QMS 데이터(${esc(QMETA.fileName||'내장 기본 데이터')}${QD&&QD.to?`, ~${QD.to}`:''}), 운전값·레벨·생산량은 가상입니다. 값이 없는 분석 항목은 '—'로 표시하고 상태 판정에서 뺍니다.`;
+  const K=KOP&&kopUnits(KOP).length?`, 킬른 운전값은 운전일보(UNIERP · ${kopTxt(KOP)}, ~${kopUnits(KOP).map(u=>KOP.kilns[u].to).sort().pop()})`:'';
+  return `분석값은 QMS 데이터(${esc(QMETA.fileName||'내장 기본 데이터')}${QD&&QD.to?`, ~${QD.to}`:''})${K}, 그 밖의 운전값·레벨·생산량은 가상입니다. 값이 없는 분석 항목은 '—'로 표시하고 상태 판정에서 뺍니다.`;
 }
 /* QMS 일별·시료 시계열 */
 /* 분석 기간: 7·30·90일·전체는 QMS 마지막 날짜 기준, '기간 지정'은 직접 고른 날짜 */
@@ -3374,7 +3400,8 @@ function renderAll(){
   if(view==='report')renderReport();
   if(view==='alarms')renderAlarms();
   $('#clock').textContent=hhmm(new Date());renderWall();
-  $('#modeTxt').textContent=`분석 QMS ~${QD&&QD.to?QD.to.slice(2).replace(/-/g,'.'):'-'} · 설비값 가상`;
+  {const ku=kopUnits(KOP),kt=ku.length?ku.map(u=>KOP.kilns[u].to).sort().pop():'';
+   $('#modeTxt').textContent=`분석 QMS ~${QD&&QD.to?QD.to.slice(2).replace(/-/g,'.'):'-'}${ku.length?` · 킬른 운전일보 ~${kt.slice(2).replace(/-/g,'.')}`:''} · ${ku.length?'그 밖의 설비값':'설비값'} 가상`;}
   $('#liveChip').classList.toggle('data',!!SERVER);$('#liveTxt').textContent=SERVER?'팀 공유':'Live';
   const dst=$('#dmBody .stat');if(dst&&!$('#dataModal').hidden)dst.outerHTML=statHTML();
 }
@@ -3717,20 +3744,69 @@ function setupShell(){
 const MAX_FILE=40*1024*1024;
 /* 올린 파일·서버에서 온 글자(품명·비고·사일로 이름 등)에서 HTML 특수문자를 지움 — 화면에 코드가 끼어들지 못하게 */
 const cleanQ=v=>typeof v==='string'?v.replace(/[<>&"'`]/g,''):Array.isArray(v)?v.map(cleanQ):(v&&typeof v==='object')?Object.fromEntries(Object.entries(v).map(([k,x])=>[cleanQ(k),cleanQ(x)])):v;
+/* ---------- 킬른 운전일보 (UNIERP ‘운전일지Data조회’ 기간조회 .xls) ----------
+   QMS 데이터와 따로 보관하고, 화면에 적용할 때 QMS의 ‘킬른(DCS)’ 자리(dcs:K4 등)에 넣음 — QMS 파일에 그 호기 킬른 시트가 있으면 QMS 쪽 우선.
+   MMS 실측으로 연결된 항목(6·7호 일부)은 MMS가 우선. 실측으로 바뀐 운전값은 가상 관리기준을 쓰지 않음(현장 기준 받으면 설정) */
+let KOP=null,KOPMETA={};
+function kopMerge(Q){
+  if(!Q||!Q.streams)return Q;const st=Object.assign({},Q.streams);
+  for(const k in st)if(st[k]&&st[k].kop)delete st[k];
+  if(KOP&&KOP.streams)for(const [k,v] of Object.entries(KOP.streams))if(!st[k])st[k]=Object.assign({},v,{kop:1});
+  return Object.assign({},Q,{streams:st});
+}
+/* 재가동 자동 판단(운전일보): 끝 날짜 없는 ‘정지’ 기간 뒤, 7일 안에 원료 투입량 > 1 t/h인 날이 3일 이상이면 그 첫날을 재가동일로 봄 (QMS 쪽 판단과 같은 규칙 ②) */
+function kopAuto(Q){
+  const out=[];if(!Q||!Q.streams)return out;
+  for(const x of (CFG.down||[])){if(x.kind!=='stop'||!x.from||x.to)continue;const s=Q.streams['dcs:'+x.k];if(!s||!s.kop)continue;
+    const fi=s.df.indexOf('feed');if(fi<0)continue;const ds=s.d.filter(r=>r[0]>x.from&&r[2+fi]>1).map(r=>r[0]),ms=d=>dayDate(d).getTime();
+    const i=ds.findIndex(d=>ds.filter(e=>e>=d&&ms(e)-ms(d)<=6*864e5).length>=3);
+    if(i>=0)out.push({k:x.k,from:x.from,to:ymd(new Date(ms(ds[i])-864e5)),restart:ds[i]});}
+  return out;
+}
+function kopLim(p,on){if(on){if(p.lim0===undefined)p.lim0=[p.lo,p.hi];p.lo=p.hi=null;}else if(p.lim0!==undefined){p.lo=p.lim0[0];p.hi=p.lim0[1];delete p.lim0;}}
+const KOP_ID=/^K[3-7]$/;
+function applyKop(d,meta,o={}){
+  if(d!==null&&(!d||d.kind!=='kop'||!d.streams||!d.kilns))return false;
+  KOP=d?cleanQ(d):null;KOPMETA=cleanQ(meta||{});
+  if(KOP)for(const k of Object.keys(KOP.kilns))if(!KOP_ID.test(k)){delete KOP.kilns[k];delete KOP.streams['dcs:'+k];delete KOP.atm[k];}
+  if(QD)applyQms(QD,QMETA,{quiet:o.quiet});
+  return true;
+}
+function kopJoin(base,add){   // 새로 올린 호기만 바꾸고 나머지 호기는 그대로
+  const b=base&&base.kind==='kop'?base:{kilns:{},streams:{},atm:{}};
+  return {v:add.v,kind:'kop',built:add.built,kilns:Object.assign({},b.kilns,add.kilns),streams:Object.assign({},b.streams,add.streams),atm:Object.assign({},b.atm,add.atm),warn:add.warn||[]};
+}
+const kopUnits=K=>K&&K.kilns?Object.keys(K.kilns).sort():[];
+const kopTxt=K=>kopUnits(K).map(u=>u.slice(1)).join('·')+'호';
+/* 소성 분위기 (시각별 판정 → 일별 횟수). 비율은 판정한 시각 기준 (고장·결측 제외) */
+function kopAtm(id,from,to){
+  const a=KOP&&KOP.atm&&KOP.atm[id];if(!a)return null;const t=[0,0,0,0,0];let n=0,first='',last='';
+  a.d.forEach(r=>{if(r[0]<from||r[0]>to)return;for(let i=0;i<5;i++)t[i]+=r[1+i];n++;if(!first)first=r[0];last=r[0];});
+  const j=t[0]+t[1]+t[2]+t[3];return {t,j,n,first,last,fail:j+t[4]?t[4]/(j+t[4]):0,crit:a.crit,fam:a.fam};
+}
+function restoreKop(){try{const o=JSON.parse(localStorage.getItem('b365-kop')||'null');if(o&&o.kop)applyKop(o.kop,o.meta,{quiet:true});}catch(e){}}
+async function pullKop(){
+  try{const r=await fetch('api/kop',{cache:'no-store',credentials:'same-origin'});if(r.status===404||r.status===401)return;if(!r.ok)throw new Error();
+    const j=await r.json();const v=(j.meta&&j.meta.version)||null;if(v===SERVER.kopV)return;
+    if(applyKop(j.kop||null,j.meta||{})){const had=SERVER.kopV!==undefined;SERVER.kopV=v;if(had&&j.kop)toast(`킬른 운전일보가 새로 반영되었습니다 · ${(j.meta&&j.meta.uploadedBy)||''}`,'ok');}}
+  catch(e){}
+}
 function applyQms(Q,meta,o={}){
-  Q=cleanQ(Q);meta=cleanQ(meta||{});
+  Q=kopMerge(cleanQ(Q));meta=cleanQ(meta||{});
   QD=Q;QMETA=meta||{};
   const prevAuto=QAUTO.map(a=>a.k+a.restart).join();QAUTO=Array.isArray(Q&&Q.autoEnd)?Q.autoEnd.filter(a=>a&&a.k&&/^\d{4}-\d\d-\d\d$/.test(a.to||'')&&/^\d{4}-\d\d-\d\d$/.test(a.restart||'')):[];
+  kopAuto(Q).forEach(a=>{if(!QAUTO.some(y=>y.k===a.k&&y.from===a.from))QAUTO.push(a);});
   if(!qmsFresh()&&!o.quiet)setTimeout(()=>toast('팀 QMS 데이터가 예전 화면에서 집계되어 재가동 판단이 빠져 있습니다 · 새로고침 후 같은 파일을 다시 올려 주세요','warn',12000),1500);
   QAUTO.filter(a=>!prevAuto.includes(a.k+a.restart)&&(CFG.down||[]).some(x=>x.k===a.k&&x.from===a.from&&!x.to)).forEach((a,i)=>setTimeout(()=>toast(`${E[a.k]?E[a.k].name:a.k}: ${sokDay(a.restart)}부터 데이터가 있어 재가동으로 판단했습니다 · 관리기준 설정에서 확정할 수 있습니다`,'act',9000),800+i*400));
   allParams().forEach(({e,k,p})=>{
     if(!p.src||p.mms)return;
     if(p.ana){p.has=false;p.hist=[];p.times=[];p.lastTs=null;}
-    const s=Q&&Q.streams[p.src];if(!s){if(!p.ana&&p.has){p.has=false;p.v=p.base0??p.v;}return;}
+    const s=Q&&Q.streams[p.src];p.kop=!!(s&&s.kop);if(!s){kopLim(p,false);if(!p.ana&&p.has){p.has=false;p.v=p.base0??p.v;}return;}
     const fi=s.f.indexOf(p.fld),mult=p.mult||1;
     let pts=fi<0?[]:s.r.filter(r=>r[1+fi]!=null).map(r=>[r[0],r[1+fi]*mult]);
+    kopLim(p,p.kop&&!p.ana&&pts.length>0);
     if(!pts.length){const di=s.df.indexOf(p.fld);if(di>=0){for(let i=s.d.length-1;i>=0;i--)if(s.d[i][2+di]!=null){const d=s.d[i][0];p.lastTs=Math.round(Date.UTC(+d.slice(0,4),+d.slice(5,7)-1,+d.slice(8,10))/60000)+720;break;}}
-      if(!p.ana&&p.has){p.has=false;}return;}
+      if(!p.ana&&p.has){p.has=false;p.v=p.base0??p.v;}return;}
     if(!p.ana&&p.base0===undefined)p.base0=p.v;
     pts=pts.slice(-90);p.hist=pts.map(x=>x[1]);p.times=pts.map(x=>tsDate(x[0]));p.v=p.base=p.target=p.hist[p.hist.length-1];p.time=p.times[p.times.length-1];p.has=true;
     if(p.spc){let st=s.st[p.fld];const pr=s.last&&s.last.product;if(p.spcProd&&s.stp&&pr&&s.stp[pr]&&s.stp[pr][p.fld])st=s.stp[pr][p.fld];
@@ -3758,7 +3834,7 @@ function backToDefault(){const d=defaultQms();try{localStorage.removeItem('b365-
 async function serverInit(){
   if(location.protocol==='file:')return false;
   try{const r=await fetch('api/status',{cache:'no-store',credentials:'same-origin'});if(r.status===401){toLogin();return true;}if(!r.ok)return false;const s=await r.json();if(!s||s.app!=='blue365')return false;SERVER=s;SERVER.loaded=null;SERVER.sokboApi='sokbo' in s;}catch(e){return false;}
-  await loadMe();await pullCfg();await pullServer(true);await pullSokbo(true);await pullYard();if(SERVER.mms&&SERVER.mms.t)await pullMms();updMmsChip();setInterval(pollServer,20000);renderAll();return true;
+  await loadMe();await pullCfg();await pullServer(true);await pullSokbo(true);await pullYard();await pullKop();if(SERVER.mms&&SERVER.mms.t)await pullMms();updMmsChip();setInterval(pollServer,20000);renderAll();return true;
 }
 const ROLE_KO={admin:'관리자',editor:'편집',viewer:'뷰어'};
 function toLogin(){location.replace('login');}
@@ -3791,6 +3867,7 @@ async function pollServer(){
     if(s.version&&s.version!==SERVER.loaded){SERVER.version=s.version;await pullServer(false);}
     SERVER.sokboWatch=s.sokboWatch;if(s.sokbo&&s.sokbo!==SERVER.sokbo)await pullSokbo(false);
     SERVER.yardWatch=s.yardWatch;if(s.yard&&s.yard!==SERVER.yard)await pullYard();
+    if('kop' in s&&(s.kop||null)!==(SERVER.kopV??null))await pullKop();
     SERVER.mms=s.mms;updMmsChip();if(s.mms&&s.mms.t&&s.mms.t!==SERVER.mmsT)await pullMms();}
   catch(e){SERVER.why=`${step} 실패 · ${String(e&&e.message||e).slice(0,80)} · ${hhmm(new Date())}`;console.warn('pollServer',SERVER.why,e);
     if(step==='화면 반영')return;   // 서버는 응답함 — 화면 쪽 오류는 연결 끊김으로 보지 않음
@@ -3967,17 +4044,64 @@ async function handleFiles(list){
   const files=[...list];const name=files.map(f=>f.name).join(', ');
   PENDING={fileName:name,busy:true};openModal();
   try{
-    if(files.length!==1)throw new Error('QMS 통합 양식 엑셀(.xlsx) 또는 출하속보(PDF) 파일 1개를 올려 주세요.');
+    if(files.some(f=>/\.xls$/i.test(f.name))||(files.length>1&&files.every(f=>/\.xlsx?$/i.test(f.name))))return await handleKop(files);
+    if(files.length!==1)throw new Error('QMS 통합 양식 엑셀(.xlsx) 또는 출하속보(PDF) 파일 1개를 올려 주세요. 킬른 운전일보(.xls)는 여러 개를 한꺼번에 올릴 수 있습니다.');
     const f=files[0];
     if(/\.pdf$/i.test(f.name)){if(f.size>10*1024*1024)throw new Error('PDF가 너무 큽니다 (최대 10MB).');const t0=performance.now();const r=await SOKBO.read(await f.arrayBuffer());
       PENDING={kind:'sokbo',fileName:name,S:r.data,warn:r.warn||[],ms:Math.round(performance.now()-t0)};renderDataModal();return;}
-    if(!/\.xlsx$/i.test(f.name))throw new Error(/\.xls[mb]?$/i.test(f.name)?`${f.name}: 이 형식은 읽을 수 없습니다. “Excel 통합 문서(.xlsx)”로 다시 저장해 주세요.`:`${f.name}: QMS 엑셀(.xlsx) 또는 출하속보(PDF)만 올릴 수 있습니다.`);
+    if(!/\.xlsx$/i.test(f.name))throw new Error(/\.xls[mb]$/i.test(f.name)?`${f.name}: 이 형식은 읽을 수 없습니다. “Excel 통합 문서(.xlsx)”로 다시 저장해 주세요.`:`${f.name}: QMS 엑셀(.xlsx), 킬른 운전일보(.xls) 또는 출하속보(PDF)만 올릴 수 있습니다.`);
     if(f.size>MAX_FILE)throw new Error('파일이 너무 큽니다 (최대 40MB).');
-    const t0=performance.now();const sheets=await QMS.readXlsx(await f.arrayBuffer());const Q=QMS.build(sheets,{down:CFG.down});
+    const t0=performance.now();const sheets=await QMS.readXlsx(await f.arrayBuffer());
+    if(isKopSheets(sheets)){PENDING=kopPending([{name:f.name,sheets}],name,t0);renderDataModal();return;}
+    const Q=QMS.build(sheets,{down:CFG.down});
     PENDING={fileName:name,Q,ms:Math.round(performance.now()-t0)};
     if(!Q.total)PENDING.err=['QMS 양식에 맞는 시트를 찾지 못했습니다. 3행 머리글(채취일·공정구분 등)을 확인해 주세요.'];
   }catch(e){PENDING={fileName:name,err:[e.message||'파일을 읽지 못했습니다.']};}
   renderDataModal();
+}
+/* 킬른 운전일보 파일: 첫 칸이 ‘근무일자’인 시트 (UNIERP ‘운전일지Data조회’) */
+const isKopSheets=sh=>Object.values(sh||{}).some(r=>Array.isArray(r)&&r[0]&&String(r[0][0]??'').replace(/\s/g,'')==='근무일자');
+function kopPending(list,name,t0){const K=QMS.kop(list);return {kind:'kop',fileName:name,K,ms:Math.round(performance.now()-t0)};}
+async function handleKop(files){
+  const name=files.map(f=>f.name).join(', ');
+  if(files.length>8)throw new Error('킬른 운전일보는 한 번에 8개까지 올릴 수 있습니다.');
+  if(files.some(f=>!/\.xlsx?$/i.test(f.name)))throw new Error('킬른 운전일보(.xls)와 다른 파일(PDF 등)을 섞어 올릴 수 없습니다.');
+  if(files.some(f=>f.size>MAX_FILE))throw new Error('파일이 너무 큽니다 (최대 40MB).');
+  const t0=performance.now(),list=[];
+  for(const f of files){const buf=await f.arrayBuffer();let sheets;
+    try{sheets=/\.xls$/i.test(f.name)?QMS.readXls(buf):await QMS.readXlsx(buf);}catch(e){throw new Error(`${f.name}: ${e.message||'파일을 읽지 못했습니다'}`);}
+    if(!isKopSheets(sheets))throw new Error(`${f.name}: 킬른 운전일보(UNIERP ‘운전일지Data조회’ 기간조회) 파일이 아닙니다. QMS 파일은 한 개씩 올려 주세요.`);
+    list.push({name:f.name,sheets});}
+  PENDING=kopPending(list,name,t0);renderDataModal();
+}
+function kopPendingHTML(P){
+  const K=P.K,can=canUp();let h=`<div class="sect">킬른 운전일보 읽기 결과 <small>${esc(P.fileName)}${P.ms?` · ${(P.ms/1000).toFixed(1)}초`:''}</small></div><div class="msgs">`;
+  kopUnits(K).forEach(u=>{const k=K.kilns[u];
+    h+=`<div class="msg ok">${ic('check')}<span><b>${u.slice(1)}호 킬른</b> · 양식 ${k.fam} (${k.fam==='A'?'2시간 기록':'1시간 기록'}) · <b>${k.from} ~ ${k.to}</b> · ${nf(k.days)}일${k.gap?` (빠진 날 ${k.gap}일)`:''} · 공정값 기록 ${nf(k.rec)}시각${k.fail?` · O₂ 10.0 고정(분석계 고장) ${nf(k.fail)}개 제외`:''}${k.oor?` · 있을 수 없는 값 ${nf(k.oor)}개 제외`:''}</span></div>`;});
+  (K.warn||[]).forEach(x=>h+=`<div class="msg">${ic('info')}<span>${esc(x)}</span></div>`);
+  const keep=kopUnits(KOP).filter(u=>!K.kilns[u]);
+  h+=`<div class="msg">${ic('info')}<span>원료 투입량·회전수·촛점온도·요입구 O₂·CO·NOx·2단(4·5호)/3단(6·7호)출구 O₂·CO와 소성 분위기 판정을 킬른 화면에 넣습니다. 근무자 이름은 읽지 않습니다.${keep.length?` 이번에 없는 ${keep.map(u=>u.slice(1)).join('·')}호는 전에 올린 값을 그대로 둡니다.`:''}</span></div></div>`;
+  if(!can)h+=`<div class="msg err">${ic('alert')}<span>뷰어 권한은 팀에 공유할 수 없습니다. 관리자에게 편집 권한을 요청하세요.</span></div>`;
+  if(can&&SERVER)h+=`<div class="field"><label for="dmPw">업로드 확인 · 본인 비밀번호</label><input id="dmPw" type="password" autocomplete="current-password" maxlength="64"></div>`+(SERVER.needKey?`<div class="field"><label for="dmKey">서버 업로드 암호</label><input id="dmKey" type="password" maxlength="64"></div>`:'');
+  return h+`<div class="acts"><button class="btn ghost" type="button" id="dmCancel">다른 파일 고르기</button>${can?`<button class="btn" type="button" id="dmApply">${SERVER?'팀에 공유하고 적용':'이 화면에 적용'}</button>`:''}</div>`;
+}
+async function applyKopPending(){
+  const P=PENDING,btn=$('#dmApply');if(!P||!P.K)return;btn.disabled=true;
+  if(SERVER){
+    const pw=$('#dmPw')?.value||'';if(!pw){btn.disabled=false;toast('업로드하려면 본인 비밀번호를 입력하세요','warn');$('#dmPw')?.focus();return;}
+    btn.textContent='올리는 중…';
+    try{const r=await fetch('api/kop',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-Upload-Key':$('#dmKey')?.value||''},body:JSON.stringify({kop:P.K,password:pw,meta:{fileName:P.fileName}})});
+      const j=await r.json().catch(()=>({}));if(r.status===401&&j.login){toLogin();return;}
+      if(r.status===404)throw new Error('팀 서버(server.py)가 예전 버전입니다. 새 server.py로 바꾸고 서버를 다시 켜 주세요');
+      if(!r.ok)throw new Error(j.error||('서버 오류 ('+r.status+')'));
+      if(!j.kop)throw new Error('서버 응답에 운전일보가 없습니다 (server.py를 새 파일로 바꿔 주세요)');
+      SERVER.kopV=j.meta.version;applyKop(j.kop,j.meta);closeModal();toast(`킬른 운전일보(${kopTxt(P.K)})를 팀에 공유했습니다 · 팀 서버 보관 ${kopTxt(j.kop)}`,'ok');}
+    catch(e){btn.disabled=false;btn.textContent='팀에 공유하고 적용';toast(e.message==='Failed to fetch'?'팀 공유 서버에 연결할 수 없습니다':(e.message||'업로드하지 못했습니다'),'bad');}
+  }else{
+    const meta={fileName:P.fileName,uploadedBy:'이 PC',uploadedAt:new Date().toISOString(),source:'local'},all=kopJoin(KOP,P.K);
+    applyKop(all,meta);try{localStorage.setItem('b365-kop',JSON.stringify({kop:all,meta}));}catch(e){toast('저장 공간이 부족해 다음에 열 때는 다시 올려야 합니다','warn');}
+    closeModal();toast(`킬른 운전일보(${kopTxt(P.K)})를 화면에 적용했습니다`,'ok');
+  }
 }
 function statHTML(){
   const m=QMETA||{};
@@ -3993,6 +4117,7 @@ function statHTML(){
   {const fe=Object.entries(FERR);if(fe.length)h+=`<div class="row"><span>3D 화면 오류</span><b style="white-space:normal;text-align:right;color:var(--warn)">${fe.map(([t,x])=>`${esc(t)}: ${esc(x.msg)} (${hhmm(x.at)})<br><small style="color:var(--fg3);font-weight:400">${esc(x.where)}</small>`).join('<br>')}</b></div>`;}
   {const yw=SERVER&&SERVER.yardWatch;if(SERVER)h+=`<div class="row"><span>원료 야드 자동 읽기</span><b>${!yw||!yw.on?'<span style="color:var(--fg3)">꺼짐 — 서버실행.bat에 --yard-watch auto</span>':`${esc(String(yw.folder||'').split(/[\\/]/).pop())} · ${yw.every}초마다${yw.last?' · 확인 '+esc(yw.last.slice(5).replace('T',' ')):''} · ${yw.ok===false?'<span style="color:var(--bad)">'+esc(yw.err||'오류')+'</span>':yw.ok?'정상':'첫 확인 대기'}${yw.got?' · 마지막 반영 '+esc(yw.got.slice(5).replace('T',' ')):' · 아직 반영 없음'}`}${YARD?' · 최근 값 '+yardSrc(YARD):''}</b></div>`;}   // 원료 야드 폴더 연결 상태
   const ml=SERVER&&SERVER.sokboWatch;if(ml&&ml.on)h+=`<div class="row"><span>출하속보 자동 읽기</span><b>${esc(ml.folder||'')} · ${ml.every?ml.every+'초마다':''}${ml.last?' · 확인 '+esc(ml.last.slice(5).replace('T',' ')):''} · ${ml.ok===false?'<span style="color:var(--bad)">'+esc(ml.err||'오류')+'</span>':ml.ok?'정상':'첫 확인 대기'}${ml.got?' · 마지막 수신 '+esc(ml.got.slice(5).replace('T',' ')):''}</b></div>`;
+  if(KOP&&kopUnits(KOP).length)h+=`<div class="row"><span>킬른 운전일보</span><b style="white-space:normal;text-align:right">${kopUnits(KOP).map(u=>`${u.slice(1)}호 ~${esc(KOP.kilns[u].to)}`).join(' · ')}${KOPMETA.uploadedBy?` · ${esc(KOPMETA.uploadedBy)}`:''}${KOPMETA.uploadedAt?` ${stamp(new Date(KOPMETA.uploadedAt))}`:''}${!SERVER?' <button type="button" class="btn ghost" id="kopClr" style="margin-left:6px">지우기</button>':''}</b></div>`;
   h+=`<div class="row"><span>출하속보</span><b>${SOK?esc(SOK.date)+' 실적'+(SOK.made&&SOK.made!==SOK.date?` (${esc(SOK.made.slice(5).replace('-','/'))} 발행)`:''):'-'}${SOK?` · ${SOKMETA.source==='embedded'?'내장 예시':SOKMETA.uploadedBy?esc(SOKMETA.uploadedBy):SERVER?'팀 공유':'이 PC'}`:''}</b></div>`;
   if(m.uploadedBy)h+=`<div class="row"><span>올린 사람 · 시각</span><b>${esc(m.uploadedBy)} · ${m.uploadedAt?stamp(new Date(m.uploadedAt)):'-'}</b></div>`;
   if(SERVER&&SERVER.urls&&SERVER.urls.length)h+=`<div class="row"><span>팀원 접속 주소</span><b class="num" style="user-select:all">${esc(SERVER.urls[0])}</b></div>`;
@@ -4004,7 +4129,7 @@ function renderDataModal(){
   const b=$('#dmBody');
   let h=statHTML();
   if(!PENDING){
-    h+=`<label class="drop" id="drop" tabindex="0">${ic('upload')}<b>QMS 엑셀(.xlsx) 또는 출하속보(PDF)를 끌어다 놓으세요</b><small>또는 눌러서 파일 선택 · QMS: LIMS 결과를 양식에 붙여넣은 파일 · 출하속보: 엑셀에서 PDF로 저장한 일일 속보</small><input type="file" id="dmFile" accept=".xlsx,.pdf" hidden></label>
+    h+=`<label class="drop" id="drop" tabindex="0">${ic('upload')}<b>QMS 엑셀(.xlsx), 킬른 운전일보(.xls) 또는 출하속보(PDF)를 끌어다 놓으세요</b><small>또는 눌러서 파일 선택 · QMS: LIMS 결과를 양식에 붙여넣은 파일 · 킬른 운전일보: UNIERP ‘운전일지Data조회’ 기간조회로 받은 호기별 파일(이름에 4K·5K…, 여러 개 한꺼번에) · 출하속보: 엑셀에서 PDF로 저장한 일일 속보</small><input type="file" id="dmFile" accept=".xlsx,.xls,.pdf" multiple hidden></label>
     <div class="note">${ic('file','')} 양식: <a class="lnk" href="업로드양식.xlsx" download>업로드양식.xlsx</a> (화면 파일과 같은 폴더) · 원료·잔사·킬른(DCS)·클링커·클링커일일·시멘트(밀 운전 DCS)·시멘트밀·출하시멘트·인수검사 시트. 필요한 시트만 채워도 됩니다. 파일은 이 PC에서 읽고 ${SERVER?'팀 공유 서버에는 집계 결과만 저장합니다.':'외부로 보내지 않습니다.'}</div>`;
     if(!SERVER)h+=`<div class="note">팀이 같은 데이터를 보려면 사내 PC 한 대에서 <b>server.py</b>를 실행하고 그 주소(예: http://PC이름:8365)로 접속하세요.</div>`;
     if(SERVER&&!canUp())h+=`<div class="note">${ic('info','')} <b>뷰어 권한</b>은 보기만 할 수 있습니다. 데이터를 올리려면 관리자에게 <b>편집</b> 권한을 요청하세요.</div>`;
@@ -4023,6 +4148,8 @@ function renderDataModal(){
         <div class="acts" style="justify-content:flex-start"><button class="btn" type="button" id="ydSave">${SERVER?'저장하고 팀에 공유':'이 화면에 적용'}</button></div>
         <div class="note">빈칸은 앞서 같은 근무조에 넣은 값을 그대로 둡니다. 다음 입력 전까지는 평균 소진 속도(기존 3.5일·신설 2일)로 이어서 추정합니다.</div></details>`;}
     if(SERVER&&SERVER.me&&SERVER.me.role==='admin')h+=`<details class="yardin" id="mtBox"${MT.open?' open':''}><summary><b>MMS 태그 추출</b> <small>관리자 · MMS에 접속하지 않음 · 화면에서 복사한 글자로 태그·값 확인</small></summary><div id="mtBody" style="margin-top:10px;display:flex;flex-direction:column;gap:10px"></div></details>`;
+  }else if(PENDING.kind==='kop'){
+    h+=kopPendingHTML(PENDING);
   }else if(PENDING.kind==='sokbo'){
     const P=PENDING,S=P.S,st=S.stock||{},vs=S.vessels||[],ex=S.expected||[],sea=(S.ship||{})['해송']||{},land=(S.ship||{})['육송']||{};
     const tt=k=>st[k]&&st[k].sum!=null?nf(st[k].sum)+' t':'없음';
@@ -4058,6 +4185,7 @@ function renderDataModal(){
     ['dragenter','dragover'].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.add('over');}));
     ['dragleave','drop'].forEach(t=>drop.addEventListener(t,()=>drop.classList.remove('over')));}
   const sim=$('#dmSim');if(sim)sim.onclick=()=>{backToDefault();renderDataModal();};
+  const kc=$('#kopClr');if(kc)kc.onclick=()=>{if(!confirm('이 PC에 올린 킬른 운전일보를 지울까요? 킬른 운전값은 다시 가상값으로 바뀝니다.'))return;try{localStorage.removeItem('b365-kop');}catch(e){}applyKop(null,{});renderDataModal();toast('킬른 운전일보를 지웠습니다','act');};
   const ys=$('#ydSave');if(ys)ys.onclick=async()=>{
     const num=v=>{v=String(v||'').replace(/[,\s]/g,'');return v===''?null:+v;},yards={};
     $$('[data-yt]').forEach(i=>{const k=i.dataset.yt,t=num(i.value),m=$(`[data-ym="${k}"]`).value;if(t!=null||m)yards[k]={t,m};});
@@ -4136,6 +4264,7 @@ function renderMT(){
 }
 async function applyPending(){
   if(PENDING&&PENDING.kind==='sokbo')return applySokboPending();
+  if(PENDING&&PENDING.kind==='kop')return applyKopPending();
   const P=PENDING,btn=$('#dmApply');if(!P||!P.Q)return;btn.disabled=true;
   if(SERVER){
     const pw=$('#dmPw')?.value||'';if(!pw){btn.disabled=false;toast('업로드하려면 본인 비밀번호를 입력하세요','warn');$('#dmPw')?.focus();return;}
@@ -4181,7 +4310,7 @@ function setupData(){
   addEventListener('drop',e=>{if(e.dataTransfer&&e.dataTransfer.files.length){e.preventDefault();handleFiles(e.dataTransfer.files);}});
   applyQms(defaultQms(),DEFAULT_META,{quiet:true});
   applySokbo(defaultSokbo(),{source:'embedded',fileName:'내장 예시'},{quiet:true,jump:true});
-  serverInit().then(ok=>{if(!ok){if(restoreLocal())toast('이 PC에 올렸던 QMS 데이터를 불러왔습니다','act');restoreSokbo();restoreYard();}
+  serverInit().then(ok=>{if(!ok){if(restoreLocal())toast('이 PC에 올렸던 QMS 데이터를 불러왔습니다','act');restoreSokbo();restoreYard();restoreKop();}
     WXS.ready=true;if(view==='weather'){if(ok)pullWeather();else renderWeather();}});   // 날씨: 서버 연결이 정해진 뒤 다시 그림
 }
 
