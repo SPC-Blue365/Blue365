@@ -2632,6 +2632,11 @@ def settings_read():
 
 CFG_ITEMS = ("blaine", "ist", "fst", "s1", "s3", "s7", "s28", "MgO", "SO3", "LOI", "Cl")
 CFG_PRODS = ("1종", "3종")
+LSF_PTS = ("raw:RM4", "raw:RM5", "raw:RM51", "raw:RM6", "raw:RM7", "feed:K4", "feed:K5", "feed:K6", "feed:K7")
+COST_F = {"coalPrice": ("석탄 단가", 0, 1e7), "coalUnit": ("석탄 원단위", 0, 1000), "clkPrice": ("클링커 원가", 0, 1e7),
+          "mixPrice": ("혼합재 단가", 0, 1e7), "powerPrice": ("전력 단가", 0, 10000), "powerUnit": ("분쇄 전력 원단위", 0, 1000),
+          "clkMonth": ("월 클링커 생산량", 0, 1e8), "cemMonth": ("월 시멘트 출하량", 0, 1e8), "sFcao": ("f-CaO 감도", 0, 100),
+          "sMix": ("혼합재 감도", 0, 20), "sBlaine": ("Blaine 감도", 0, 100), "k": ("여유 배수 k", 0, 5)}
 
 
 def settings_clean(c) -> dict:
@@ -2663,6 +2668,16 @@ def settings_clean(c) -> dict:
                 if lo is not None and hi is not None and lo > hi:
                     raise ValueError(f"{pr} {it} 사내 기준의 하한이 상한보다 큽니다")
                 out["inh"][pr][it] = {"lo": lo, "hi": hi}
+    # 원료 LSF 사내 관리기준 (목표 ± 허용폭) — 지점별, 빈 칸은 기준 없음
+    ls = c.get("lsf") if isinstance(c.get("lsf"), dict) else {}
+    out["lsf"] = {}
+    for k in LSF_PTS:
+        x = ls.get(k)
+        if isinstance(x, dict) and x.get("t") is not None:
+            out["lsf"][k] = {"t": num(x.get("t"), 80, 120, f"{k} LSF 목표"), "tol": num(x.get("tol"), 0.1, 10, f"{k} LSF 허용폭")}
+    # 효과 금액 환산 기준 (단가·원단위·생산량·감도) — 빈 칸은 None
+    co = c.get("cost") if isinstance(c.get("cost"), dict) else {}
+    out["cost"] = {k: num(co.get(k), lo, hi, name, True) for k, (name, lo, hi) in COST_F.items()}
     # 킬른 정지·보수 기간
     dn = c.get("down")
     if dn is not None:
