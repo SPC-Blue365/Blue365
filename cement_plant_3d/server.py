@@ -236,6 +236,116 @@ def kop_read():
         return None, None
 
 
+def act_path() -> Path:
+    return STORE.dir / "actions.json"
+
+
+ACT_KIND = ("blend", "target", "oper", "raw", "equip", "etc")
+ACT_ITEM = {"raw": ("LSF", "SM", "IM"), "feed": ("LSF", "SM", "IM"), "clk": ("fcao", "LSF", "C3S"),
+            "cem": ("blaine", "r45", "SO3"), "etc": ("",)}
+ACT_RES = ("", "good", "same", "bad")
+ACT_MAX = 5000
+
+
+def act_read():
+    """조치 기록 — ({items: [...]}, 버전). 없으면 ({items: []}, None)"""
+    try:
+        with SETTINGS_LOCK:
+            d = json.loads(act_path().read_text("utf-8"))
+        if not isinstance(d, dict) or not isinstance(d.get("items"), list):
+            return {"items": []}, None
+        return d, d.get("ver")
+    except (OSError, ValueError):
+        return {"items": []}, None
+
+
+def act_txt(v, n=200) -> str:
+    return re.sub(r"[<>`\"\\]", "", re.sub(r"\s+", " ", str(v or ""))).strip()[:n]
+
+
+def act_rec(b: dict) -> dict:
+    """조치 한 건 검사: 조치 일시·지점(QMS 시료 위치)·항목·종류·무엇을·이유·목표값"""
+    at = str(b.get("at") or "")
+    if not re.fullmatch(r"20\d\d-[01]\d-[0-3]\dT[0-2]\d:[0-5]\d", at):
+        raise ValueError("조치 일시를 확인해 주세요 (예: 2026-12-18T09:30)")
+    try:
+        t = dt.datetime.strptime(at, "%Y-%m-%dT%H:%M")
+    except ValueError:
+        raise ValueError("조치 일시를 확인해 주세요")
+    if t > dt.datetime.now() + dt.timedelta(days=1):
+        raise ValueError("조치 일시가 미래입니다")
+    pt = str(b.get("pt") or "")
+    m = re.fullmatch(r"(raw):RM(3|4|5|51|6|7)|(feed|clk):K[3-7]|(cem):CM[2-7]|(etc)", pt)
+    if not m:
+        raise ValueError("대상(지점)을 골라 주세요")
+    grp = next(g for g in m.groups() if g and not g.isdigit())
+    item = str(b.get("item") or "")
+    if item not in ACT_ITEM[grp]:
+        raise ValueError("관리 항목을 골라 주세요")
+    kind = str(b.get("kind") or "")
+    if kind not in ACT_KIND:
+        raise ValueError("조치 종류를 골라 주세요")
+    what = act_txt(b.get("what"))
+    if not what:
+        raise ValueError("무엇을 바꿨는지 적어 주세요")
+    goal = b.get("goal")
+    if goal in (None, ""):
+        goal = None
+    else:
+        try:
+            goal = round(float(str(goal).replace(",", "")), 3)
+        except ValueError:
+            raise ValueError("목표값은 숫자로 넣어 주세요")
+        if not -100000 < goal < 100000:
+            raise ValueError("목표값이 너무 큽니다")
+    return {"at": at, "pt": pt, "item": item, "kind": kind, "what": what, "why": act_txt(b.get("why")), "goal": goal}
+
+
+def act_put(b: dict, by: str) -> dict:
+    """op: save(새로 쓰기·고치기) · res(효과 판정) · del(지우기)"""
+    op = b.get("op")
+    rid = str(b.get("id") or "")
+    if rid and not re.fullmatch(r"[0-9a-f]{12}", rid):
+        raise ValueError("기록 번호가 올바르지 않습니다")
+    now = dt.datetime.now().isoformat(timespec="seconds")
+    with SETTINGS_LOCK:
+        try:
+            d = json.loads(act_path().read_text("utf-8"))
+            items = d.get("items") if isinstance(d, dict) and isinstance(d.get("items"), list) else []
+        except (OSError, ValueError):
+            items = []
+        cur = next((x for x in items if x.get("id") == rid), None) if rid else None
+        if rid and cur is None:
+            raise ValueError("이미 지워졌거나 없는 기록입니다 (화면을 새로 고쳐 주세요)")
+        if op == "save":
+            rec = act_rec(b.get("rec") if isinstance(b.get("rec"), dict) else {})
+            if cur:
+                cur.update(rec, eby=by[:40], eat=now)
+                summ = cur
+            else:
+                if len(items) >= ACT_MAX:
+                    raise ValueError(f"조치 기록이 너무 많습니다 ({ACT_MAX}건까지)")
+                summ = dict(rec, id=secrets.token_hex(6), res="", resNote="", by=by[:40], ts=now)
+                items.append(summ)
+        elif op == "res" and cur:
+            res = str(b.get("res") or "")
+            if res not in ACT_RES:
+                raise ValueError("효과 판정 값이 올바르지 않습니다")
+            cur.update(res=res, resNote=act_txt(b.get("resNote")), rby=by[:40] if res else "", rat=now if res else "")
+            summ = cur
+        elif op == "del" and cur:
+            items = [x for x in items if x is not cur]
+            summ = cur
+        else:
+            raise ValueError("요청을 알 수 없습니다")
+        items.sort(key=lambda x: (x.get("at") or "", x.get("ts") or ""), reverse=True)
+        d = {"items": items, "ver": dt.datetime.now().strftime("%Y%m%d%H%M%S%f")}
+        tmp = act_path().with_suffix(".tmp")
+        tmp.write_text(json.dumps(d, ensure_ascii=False, indent=1), "utf-8")
+        os.replace(tmp, act_path())
+    return d, summ
+
+
 def kop_clean(v, depth=0):
     """운전일보 집계 정리: 사전·목록·문자·숫자만, 문자열은 꺾쇠 등 제거·길이 제한, 크기 제한"""
     if depth > 6:
@@ -2637,7 +2747,7 @@ def backup_once() -> Path | None:
         return None
     BACKUP_DIR.mkdir(parents=True, exist_ok=True)
     src = STORE.dir
-    names = [n for n in ("users.json", "settings.json", "latest.json", "sokbo.json", "sokbo_hist.json", "yard.json", "yard_hist.json", "ships.json", "ship_voyages.json", "kop.json") if (src / n).exists()] + sorted(f.name for f in src.glob("audit*.log"))
+    names = [n for n in ("users.json", "settings.json", "latest.json", "sokbo.json", "sokbo_hist.json", "yard.json", "yard_hist.json", "ships.json", "ship_voyages.json", "kop.json", "actions.json") if (src / n).exists()] + sorted(f.name for f in src.glob("audit*.log"))
     if not names:
         return None
     tmp = out.with_suffix(".tmp")
@@ -3055,7 +3165,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             m = STORE.meta or {}
             return self._send(200, {"app": "blue365", "version": m.get("version"), "meta": STORE.meta,
-                                    "needKey": bool(KEY), "watch": bool(WATCH), "urls": TEAM_URLS, "auth": True, "page": page_build(), "cfg": settings_read()[1], "sokbo": sokbo_read()[1], "yard": yard_read()[1], "kop": kop_read()[1], "yardWatch": dict(YWATCH) if YWATCH["on"] else None,
+                                    "needKey": bool(KEY), "watch": bool(WATCH), "urls": TEAM_URLS, "auth": True, "page": page_build(), "cfg": settings_read()[1], "sokbo": sokbo_read()[1], "yard": yard_read()[1], "kop": kop_read()[1], "act": act_read()[1], "yardWatch": dict(YWATCH) if YWATCH["on"] else None,
                                     "sokboWatch": {k: SWATCH[k] for k in ("on", "folder", "every", "last", "ok", "err", "got")},
                                     "mms": {**{k: v for k, v in MMS.items() if k != "alarmed"}, "t": MMSV["t"], "now": dt.datetime.now().isoformat(timespec="seconds")} if MMS["on"] else None})
         if path == "/api/settings":
@@ -3083,6 +3193,11 @@ class Handler(BaseHTTPRequestHandler):
                 return
             d, _ = yard_read()
             return self._send(200, dict(d or {"yard": None, "meta": None}, hist=yard_hist_read()))
+        if path == "/api/actions":
+            if not self._need("viewer"):
+                return
+            d, v = act_read()
+            return self._send(200, {"items": d.get("items") or [], "ver": v})
         if path == "/api/ships":
             if not self._need("viewer"):
                 return
@@ -3181,6 +3296,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._mmstags(body)
         if path == "/api/ships":
             return self._ships(body)
+        if path == "/api/actions":
+            return self._actions(body)
         if path == "/api/ships/voyages":
             return self._voyages(body)
         self._send(404, {"error": "없는 주소입니다"})
@@ -3231,6 +3348,19 @@ class Handler(BaseHTTPRequestHandler):
             except OSError as e:
                 return self._send(500, {"error": f"폴더 작업 실패 ({str(e)[:120]})"})
         return self._send(400, {"error": "알 수 없는 요청"})
+
+    def _actions(self, b):
+        """조치 기록 쓰기·고치기·효과 판정·지우기 (편집 이상) → data/actions.json"""
+        u = self._need("editor")
+        if not u:
+            return
+        try:
+            d, r = act_put(b if isinstance(b, dict) else {}, f"{u['dept']} {u['name']}")
+        except ValueError as e:
+            return self._send(400, {"error": str(e)})
+        what = {"save": "조치 기록", "res": "조치 효과 판정", "del": "조치 기록 지움"}.get(b.get("op"), "조치")
+        USERS.log(u["id"], what, f"{r.get('at', '')} {r.get('pt', '')} {r.get('item', '')} {r.get('res', '') if b.get('op') == 'res' else r.get('what', '')[:60]}", self.ip)
+        return self._send(200, {"ok": True, "items": d["items"], "ver": d["ver"], "id": r.get("id")})
 
     def _ships(self, b):
         """선박 IMO·MMSI 등록 (편집 이상) → data/ships.json"""

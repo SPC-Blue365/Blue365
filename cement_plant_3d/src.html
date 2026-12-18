@@ -503,6 +503,22 @@ table.ships td{vertical-align:top}table.ships tr.on td{background:var(--accent-s
 .btn.ghost{background:var(--preview);color:var(--fg2)}
 .btn:disabled{opacity:.5;cursor:default}
 .filter{display:flex;gap:8px;flex-wrap:wrap}
+.actf{display:flex;flex-direction:column;gap:10px;width:100%}
+.afg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.actf label{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:var(--fg2);min-width:0}.actf label small{font-weight:500;color:var(--fg3)}
+.actf input,.actf select{height:40px;border-radius:10px;border:1px solid var(--line);padding:0 10px;background:var(--card);color:var(--fg);font:inherit;font-size:14px;width:100%;min-width:0;transition:border-color .2s var(--ease)}
+.actf input:focus,.actf select:focus{outline:none;border-color:var(--accent)}
+.akind{display:flex;flex-wrap:wrap;gap:6px}
+.actx{font-size:12.5px;color:var(--fg2);background:var(--card);border-radius:10px;padding:9px 12px;line-height:1.5}.actx b{color:var(--fg)}
+.arow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.al.act{grid-template-columns:70px 1fr auto;align-items:start}
+.al.act .t small{color:var(--fg3);font-weight:500}
+.al.act .by{font-size:11.5px;color:var(--fg3)}
+.act .ba{display:flex;align-items:stretch;gap:8px;flex-wrap:wrap;background:var(--preview);border-radius:12px;padding:10px;margin-top:8px}
+.act .bt{display:flex;flex-direction:column;gap:2px;min-width:120px}.act .bt small{font-size:11.5px;color:var(--fg3)}.act .bt b{font-size:18px;color:var(--accent)}.act .bt span{font-size:11.5px;color:var(--fg2)}
+.act .arr{display:flex;align-items:center;color:var(--fg3)}
+.act .bd{flex-basis:100%;font-size:12px;color:var(--fg2)}
+.act .x{flex-direction:column;align-items:flex-end;gap:8px}.act .xb{display:flex;gap:8px}
 .pctl{display:flex;flex-direction:column;gap:8px;align-items:flex-end}
 .pctl small{color:var(--fg3);font-size:12px}
 .range{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end;font-size:13px;color:var(--fg2)}
@@ -643,6 +659,7 @@ table.ships td{vertical-align:top}table.ships tr.on td{background:var(--accent-s
   .banner{flex-wrap:wrap;align-items:flex-start}
   .banner span{flex-basis:100%}
   .headline h1{font-size:24px}
+  .afg{grid-template-columns:1fr 1fr}.al.act{grid-template-columns:1fr}.act .x{align-items:flex-start}.act .bt{min-width:0;flex:1}
   .grid,.krow{grid-template-columns:minmax(0,1fr)}
   .card.w2{grid-column:auto}
   .al{grid-template-columns:1fr;gap:8px}
@@ -669,6 +686,8 @@ table.ships td{vertical-align:top}table.ships tr.on td{background:var(--accent-s
     <a class="nav" href="#alarms" data-view="alarms"><span data-ic="alert"></span><span>알람</span><em class="nb" data-alarm-badge>0</em></a>
     <a class="nav" href="#weather" data-view="weather"><span data-ic="cloud"></span><span>날씨</span></a>
     <a class="nav" href="#ships" data-view="ships"><span data-ic="anchor"></span><span>선박 현황</span></a>
+    <div class="grp"><span>품질 개선</span></div>
+    <a class="nav" href="#actions" data-view="actions"><span data-ic="list"></span><span>조치 기록</span><em class="nb" data-act-badge hidden>0</em></a>
     <div class="grp"><span>보고</span></div>
     <a class="nav" href="#report" data-view="report"><span data-ic="chart"></span><span>경영진 요약</span></a>
     <div class="grp" id="areaGrp"><span>공정 탭</span><button type="button" id="areaToggle" aria-label="공정 탭 접기" aria-expanded="true"><span data-ic="chevD"></span></button></div>
@@ -748,6 +767,10 @@ table.ships td{vertical-align:top}table.ships tr.on td{background:var(--accent-s
         <button type="button" class="fab" id="fab"><span data-ic="list"></span>목록</button>
       </section>
 
+      <!-- 06 조치 기록 -->
+      <section class="view scroll" id="view-actions" hidden aria-label="조치 기록">
+        <div class="wrap" id="acts"></div>
+      </section>
       <!-- 02 경영진 요약 -->
       <section class="view scroll" id="view-report" hidden aria-label="경영진 요약">
         <div class="wrap" id="report"></div>
@@ -771,6 +794,7 @@ table.ships td{vertical-align:top}table.ships tr.on td{background:var(--accent-s
 
   <nav class="tabbar" aria-label="화면 이동">
     <a href="#map" data-view="map"><span data-ic="map"></span>공정 지도</a>
+    <a href="#actions" data-view="actions"><span data-ic="list"></span>조치<em class="nb" data-act-badge hidden>0</em></a>
     <a href="#report" data-view="report"><span data-ic="chart"></span>경영진 요약</a>
     <a href="#alarms" data-view="alarms"><span data-ic="alert"></span>알람<em class="nb" data-alarm-badge>0</em></a>
     <a href="#weather" data-view="weather"><span data-ic="cloud"></span>날씨</a>
@@ -1002,7 +1026,7 @@ function applyCfg(c,o={}){
   CFG=cleanCfg(c);FCAO_TARGET=CFG.fcao.target;FCAO_TOL=CFG.fcao.tol;FCAO_WARN_RATE=CFG.fcao.warnRate;
   FCAO_LIM=[+(FCAO_TARGET-FCAO_TOL).toFixed(2),+(FCAO_TARGET+FCAO_TOL).toFixed(2)];
   if(typeof E!=='undefined')KILN_IDS.forEach(id=>{const p=E[id].params.fcao;p.lo=FCAO_LIM[0];p.hi=FCAO_LIM[1];});
-  if(!o.quiet&&typeof renderAll==='function'){renderAll();if(view==='report')renderReport(true);}
+  if(!o.quiet&&typeof renderAll==='function'){renderAll();if(view==='report')renderReport(true);if(view==='actions')renderActs({soft:true});}
 }
 /* 킬른 호기 · 설계 용량 (t/d) · 라인 (A=3–5호 탭, B=6–7호 탭) */
 const KILN_DEF=[{n:3,cap:2200,z:-44,line:'A',stop:true},{n:4,cap:3120,z:-35,line:'A'},{n:5,cap:3120,z:-26,line:'A'},{n:6,cap:7600,z:-8,line:'B'},{n:7,cap:7600,z:6,line:'B'}];
@@ -3713,12 +3737,191 @@ function bindShips(el,rows=[],cur=null){
   $$('#ships [data-shipcancel]').forEach(b=>b.onclick=()=>{SHIPV.edit=null;renderShips();});
   $$('#ships .shipf').forEach(f=>f.onsubmit=e=>{e.preventDefault();const d={};[...f.elements].forEach(x=>{if(x.name)d[x.name]=x.value.trim();});saveShip(f.dataset.shipname,d);});
 }
+/* =========================================================
+   조치 기록 — 품질 이상에 ‘언제 · 어디에 · 무엇을 · 왜’ 조치했는지 남기고,
+   조치일 앞뒤 7일 QMS 일평균을 자동으로 나란히 보여 줌 (효과 확인의 출발점).
+   팀 서버: data/actions.json (편집 권한) · 파일로 연 화면: 이 PC(localStorage)
+   ========================================================= */
+const ACT_PTS=[
+  ['raw','원료밀 출구 (R/M)','원료밀 출구',[['RM4','4호'],['RM5','5호'],['RM51','5-1호'],['RM6','6호'],['RM7','7호']]],
+  ['feed','킬른 요입 (K)','킬른 요입',[['K4','4호'],['K5','5호'],['K6','6호'],['K7','7호']]],
+  ['clk','클링커','클링커',[['K4','4호'],['K5','5호'],['K6','6호'],['K7','7호']]],
+  ['cem','시멘트밀','시멘트밀',[['CM2','2호'],['CM3','3호'],['CM4','4호'],['CM5','5호'],['CM6','6호'],['CM7','7호']]],
+  ['etc','기타 (설비·공정 일반)','기타',[]]];
+const ACT_ITEMS={raw:['LSF','SM','IM'],feed:['LSF','SM','IM'],clk:['fcao','LSF','C3S'],cem:['blaine','r45','SO3'],etc:['']};
+const ACT_IT={LSF:['LSF','',1],SM:['SM','',2],IM:['IM','',2],fcao:['f-CaO','%',2],C3S:['C₃S','%',1],blaine:['Blaine','cm²/g',0],r45:['45㎛ 잔사','%',1],SO3:['SO₃','%',2],'':['—','',1]};
+const ACT_KINDS=[['blend','배합비 조정'],['target','목표값 변경'],['oper','운전 조건'],['raw','원료 변경'],['equip','설비 정비'],['etc','기타']];
+const ACT_RESN={good:['좋아짐','ok'],same:['변화 없음','idle'],bad:['나빠짐','warn']};
+const ACT_WIN=7;
+const ACT={items:[],ver:null,src:'local',flt:'all',grp:'all',edit:null,form:null,busy:false,delAsk:null,err:''};
+const actGrp=pt=>String(pt||'').split(':')[0];
+function actPtName(pt){const [g,u]=String(pt||'').split(':'),G=ACT_PTS.find(x=>x[0]===g);if(!G)return '—';if(g==='etc')return '기타';const n=(G[3].find(x=>x[0]===u)||[u,u])[1];return `${n} ${G[2]}`;}
+const actKindName=k=>(ACT_KINDS.find(x=>x[0]===k)||['','기타'])[1];
+const actItName=i=>(ACT_IT[i]||ACT_IT[''])[0];
+function actNowLocal(){const d=new Date();d.setSeconds(0,0);return `${ymd(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`;}
+function actBlank(){return {at:actNowLocal(),pt:'raw:RM4',item:'LSF',kind:'blend',what:'',why:'',goal:''};}
+/* 표본 통계 (평균 · 표준편차 n−1) */
+function actStat(a){if(!a.length)return null;const m=a.reduce((p,c)=>p+c,0)/a.length;return {m,sd:a.length>1?Math.sqrt(a.reduce((p,c)=>p+(c-m)**2,0)/(a.length-1)):null,n:a.length};}
+/* 조치일 앞뒤 7일 일평균 (조치 당일은 앞뒤가 섞여 뺌) */
+function actWin(r,days=ACT_WIN){
+  const s=QD&&QD.streams&&QD.streams[r.pt];if(!s||!s.df||!r.item)return null;const i=s.df.indexOf(r.item);if(i<0)return null;
+  const t0=dayDate(r.at.slice(0,10)).getTime(),pre=[],post=[];let last=null;
+  for(const x of s.d){const v=x[2+i];if(v==null)continue;last=x[0];const dd=Math.round((dayDate(x[0]).getTime()-t0)/864e5);if(dd>=-days&&dd<0)pre.push(v);else if(dd>0&&dd<=days)post.push(v);}
+  const end=QD.to||last,el=end?Math.round((dayDate(end).getTime()-t0)/864e5):0;
+  return {pre:actStat(pre),post:actStat(post),el:Math.max(0,Math.min(days,el)),end,days};
+}
+/* 지금 데이터 (입력 칸 아래 참고): 마지막 시료일까지 최근 7일 */
+function actRecent(pt,item){
+  const s=QD&&QD.streams&&QD.streams[pt];if(!s||!s.df||!item)return null;const i=s.df.indexOf(item);if(i<0)return null;
+  const rows=s.d.filter(x=>x[2+i]!=null);if(!rows.length)return null;const last=rows[rows.length-1][0],t=dayDate(last).getTime();
+  const v=rows.filter(x=>t-dayDate(x[0]).getTime()<ACT_WIN*864e5).map(x=>x[2+i]);return Object.assign(actStat(v),{last,lastV:rows[rows.length-1][2+i]});
+}
+const actF=(v,item)=>v==null?'—':nf(v,(ACT_IT[item]||ACT_IT[''])[2]);
+const actSd=(v,item)=>v==null?'—':nf(v,Math.min(3,(ACT_IT[item]||ACT_IT[''])[2]+1));
+function actSave(){try{localStorage.setItem('b365-act',JSON.stringify(ACT.items));}catch(e){}}
+function restoreAct(){try{const a=JSON.parse(localStorage.getItem('b365-act')||'null');if(Array.isArray(a))ACT.items=cleanQ(a);}catch(e){}updActBadge();}
+async function pullAct(){
+  try{const r=await fetch('api/actions',{cache:'no-store',credentials:'same-origin'});if(!r.ok)return;const j=await r.json();
+    ACT.items=cleanQ(Array.isArray(j.items)?j.items:[]);ACT.ver=j.ver||null;SERVER.actV=ACT.ver;ACT.src='server';updActBadge();if(view==='actions')renderActs({soft:true});}catch(e){}
+}
+function updActBadge(){const n=ACT.items.filter(x=>!x.res).length;$$('[data-act-badge]').forEach(b=>{b.textContent=n;b.hidden=!n;});}
+/* 이 PC에 저장 (파일로 연 화면) — 서버와 같은 규칙으로 검사 */
+function actLocal(body){
+  const d0=new Date(),now=`${ymd(d0)}T${hhmm(d0)}:${pad(d0.getSeconds())}`,items=ACT.items.slice(),cur=body.id?items.find(x=>x.id===body.id):null;
+  if(body.id&&!cur)throw new Error('이미 지워졌거나 없는 기록입니다');
+  if(body.op==='save'){const r=body.rec;
+    if(!/^20\d\d-[01]\d-[0-3]\dT[0-2]\d:[0-5]\d$/.test(r.at||''))throw new Error('조치 일시를 확인해 주세요');
+    if(!r.what)throw new Error('무엇을 바꿨는지 적어 주세요');
+    if(r.goal!==''&&r.goal!=null&&!isFinite(+String(r.goal).replace(/,/g,'')))throw new Error('목표값은 숫자로 넣어 주세요');
+    const rec={at:r.at,pt:r.pt,item:r.item,kind:r.kind,what:String(r.what).slice(0,200),why:String(r.why||'').slice(0,200),goal:r.goal===''||r.goal==null?null:+String(r.goal).replace(/,/g,'')};
+    if(cur)Object.assign(cur,rec,{eby:'이 PC',eat:now});
+    else{const id=[...crypto.getRandomValues(new Uint8Array(6))].map(b=>b.toString(16).padStart(2,'0')).join('');items.push(Object.assign(rec,{id,res:'',resNote:'',by:'이 PC',ts:now}));}}
+  else if(body.op==='res'&&cur)Object.assign(cur,{res:body.res||'',resNote:String(body.resNote||'').slice(0,200),rby:body.res?'이 PC':'',rat:body.res?now:''});
+  else if(body.op==='del'&&cur)items.splice(items.indexOf(cur),1);
+  items.sort((a,b)=>(b.at+(b.ts||'')).localeCompare(a.at+(a.ts||'')));
+  ACT.items=cleanQ(items);actSave();
+}
+async function actSend(body,okMsg){
+  if(ACT.busy)return false;ACT.busy=true;
+  try{if(SERVER){const r=await fetch('api/actions',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+      const j=await r.json().catch(()=>({}));if(r.status===401&&j.login){toLogin();return false;}if(!r.ok)throw new Error(j.error||('서버 오류 ('+r.status+')'));
+      ACT.items=cleanQ(j.items||[]);ACT.ver=j.ver||null;SERVER.actV=ACT.ver;ACT.src='server';}
+    else actLocal(body);
+    toast(okMsg,'ok');return true;}
+  catch(e){toast(e.message==='Failed to fetch'?'팀 공유 서버에 연결할 수 없습니다':(e.message||'저장하지 못했습니다'),'bad');return false;}
+  finally{ACT.busy=false;updActBadge();}
+}
+function actItemOpts(pt,cur){const its=ACT_ITEMS[actGrp(pt)]||[''];return its.map(i=>`<option value="${i}"${i===cur?' selected':''}>${actItName(i)}</option>`).join('');}
+function actCtx(f){
+  if(actGrp(f.pt)==='etc')return '기타 조치는 QMS 시료 위치가 정해지지 않아 앞뒤 비교를 하지 않습니다.';
+  const x=actRecent(f.pt,f.item),it=ACT_IT[f.item]||ACT_IT[''];
+  if(!x)return `${esc(actPtName(f.pt))} ${esc(it[0])} — QMS 데이터가 없습니다. 기록은 남고, 데이터를 올리면 앞뒤 비교가 나옵니다.`;
+  return `지금 데이터 · ${esc(actPtName(f.pt))} ${esc(it[0])}: 마지막 시료일 ${md(dayDate(x.last))} 일평균 <b class="num">${actF(x.lastV,f.item)}</b>${it[1]?' '+it[1]:''} · 최근 7일 평균 <b class="num">${actF(x.m,f.item)}</b> · 표준편차 <b class="num">${actSd(x.sd,f.item)}</b> (${x.n}일)`;
+}
+function actFormHTML(){
+  const f=ACT.form||(ACT.form=actBlank()),ed=ACT.edit&&ACT.edit!=='new';
+  const ptOpts=ACT_PTS.map(([g,l,,us])=>g==='etc'?`<option value="etc"${f.pt==='etc'?' selected':''}>${l}</option>`:`<optgroup label="${l}">${us.map(([u,n])=>{const v=g+':'+u;return `<option value="${v}"${f.pt===v?' selected':''}>${n} ${ACT_PTS.find(x=>x[0]===g)[2]}</option>`;}).join('')}</optgroup>`).join('');
+  return `<form class="actf" id="actForm" autocomplete="off">
+   ${ed?`<div class="banner">${ic('info')}기록 고치는 중<span>${esc(actPtName(f.pt))} · ${esc(f.at.replace('T',' '))}</span></div>`:''}
+   <div class="afg">
+    <label>조치 일시<input type="datetime-local" name="at" value="${esc(f.at)}" max="${actNowLocal().slice(0,10)}T23:59" required></label>
+    <label>대상 (시료 위치)<select name="pt">${ptOpts}</select></label>
+    <label>관리 항목<select name="item"${actGrp(f.pt)==='etc'?' disabled':''}>${actItemOpts(f.pt,f.item)}</select></label>
+    <label><span>목표값 <small>(선택)</small></span><input name="goal" inputmode="decimal" value="${esc(f.goal??'')}" placeholder="예: 100.0"></label>
+   </div>
+   <div class="akind" role="radiogroup" aria-label="조치 종류">${ACT_KINDS.map(([k,n])=>`<button type="button" role="radio" aria-checked="${f.kind===k}" class="fchip${f.kind===k?' on':''}" data-akind="${k}">${n}</button>`).join('')}</div>
+   <label>무엇을 바꿨나<input name="what" maxlength="200" value="${esc(f.what)}" placeholder="예: 석회석 82.0 → 82.6%, 점토 7.4 → 6.8%" required></label>
+   <label><span>왜 <small>(이상 현상·근거)</small></span><input name="why" maxlength="200" value="${esc(f.why)}" placeholder="예: R/M LSF 3일 평균 97.6 — 목표 100보다 낮음"></label>
+   <div class="actx" id="actCtx">${actCtx(f)}</div>
+   <div class="arow"><button type="submit" class="btn"${ACT.busy?' disabled':''}>${ed?'고친 내용 저장':'조치 기록 저장'}</button>${ed||f.what||f.why?`<button type="button" class="btn ghost" id="actCancel">${ed?'고치기 취소':'지우고 새로'}</button>`:''}
+    <small class="note">${SERVER?'팀 서버에 저장되어 팀원 모두 봅니다.':'이 PC(브라우저)에만 저장됩니다. 팀 서버로 열면 팀원과 함께 씁니다.'}</small></div>
+  </form>`;
+}
+function actRowHTML(r,can){
+  const w=actGrp(r.pt)==='etc'?null:actWin(r),it=ACT_IT[r.item]||ACT_IT[''],d=new Date(r.at),res=ACT_RESN[r.res];
+  let ba='';
+  if(actGrp(r.pt)!=='etc'){
+    if(!w)ba=`<div class="ba"><span class="note">${esc(actPtName(r.pt))} ${esc(it[0])} QMS 데이터가 없어 앞뒤 비교를 할 수 없습니다</span></div>`;
+    else{const tile=(l,s,pend)=>`<div class="bt"><small>${l}</small>${s?`<b class="num">${actF(s.m,r.item)}</b><span>표준편차 ${actSd(s.sd,r.item)} · ${s.n}일</span>`:`<b class="num">—</b><span>${pend||'시료 없음'}</span>`}</div>`;
+      const pend=w.el<=0?`조치 후 데이터 아직 없음 (QMS ~${w.end?md(dayDate(w.end)):'-'})`:'';
+      const dm=w.pre&&w.post?w.post.m-w.pre.m:null,ds=w.pre&&w.post&&w.pre.sd!=null&&w.post.sd!=null?w.post.sd-w.pre.sd:null,sg=v=>(v>0?'+':v<0?'−':'±')+actSd(Math.abs(v),r.item);
+      const gl=r.goal!=null&&w.pre&&w.post?`목표 ${actF(r.goal,r.item)}와 차이 ${actF(Math.abs(w.pre.m-r.goal),r.item)} → ${actF(Math.abs(w.post.m-r.goal),r.item)}`:r.goal!=null?`목표 ${actF(r.goal,r.item)}`:'';
+      ba=`<div class="ba">${tile(`조치 전 ${w.days}일 ${esc(it[0])}`,w.pre)}<span class="arr">${ic('chevR')}</span>${tile(`조치 후 ${w.days}일${w.el>0&&w.el<w.days?` (${w.el}/${w.days}일 경과)`:''}`,w.post,pend)}
+        <div class="bd">${dm!=null?`평균 ${sg(dm)}`:''}${ds!=null?` · 표준편차 ${sg(ds)}`:''}${gl?`${dm!=null?' · ':''}${gl}`:''}${dm==null&&!gl?'<span class="note">앞뒤 시료가 모두 있어야 차이를 계산합니다</span>':''}</div></div>`;}}
+  const del=ACT.delAsk===r.id;
+  return `<div class="al act" data-actrow="${esc(r.id)}">
+   <div class="t"><b class="num">${md(d)}</b>${hhmm(d)}<br><small>${d.getFullYear()}</small></div>
+   <div class="m"><div class="tags">${r.item?`<span class="badge s-idle">${esc(it[0])}</span>`:''}<span class="badge s-idle">${esc(actKindName(r.kind))}</span>${res?`<span class="badge s-${res[1]}">효과 ${res[0]}</span>`:'<span class="badge s-act">효과 판정 전</span>'}</div>
+    <b>${esc(actPtName(r.pt))} · ${esc(r.what)}</b>${r.why?`<p>왜: ${esc(r.why)}</p>`:''}${ba}
+    <p class="by">${esc(r.by||'')} 기록${r.eby?` · ${esc(r.eby)} 고침`:''}${r.res&&r.rby?` · ${esc(r.rby)} 판정`:''}${r.resNote?` · ${esc(r.resNote)}`:''}</p></div>
+   ${can?`<div class="x"><span class="seg" role="radiogroup" aria-label="효과 판정">${Object.entries(ACT_RESN).map(([k,[n]])=>`<button type="button" role="radio" aria-checked="${r.res===k}" class="${r.res===k?'on':''}" data-actres="${k}">${n}</button>`).join('')}</span>
+    <div class="xb"><button type="button" class="btn ghost" data-actedit>고치기</button><button type="button" class="btn ${del?'':'ghost'}" data-actdel${del?' style="background:var(--bad);color:#fff"':''}>${del?'정말 지우기':'지우기'}</button></div></div>`:''}
+  </div>`;
+}
+function renderActs(o={}){
+  const el=$('#acts');if(!el)return;
+  const fo=$('#actForm');if(o.soft&&fo&&fo.contains(document.activeElement))return;   // 입력 중이면 다시 그리지 않음
+  const can=canUp(),all=ACT.items,ym=ymd(new Date()).slice(0,7);
+  const mon=all.filter(x=>x.at.slice(0,7)===ym).length,pend=all.filter(x=>!x.res).length;
+  const list=all.filter(x=>(ACT.flt==='all'||(ACT.flt==='pend'?!x.res:!!x.res))&&(ACT.grp==='all'||actGrp(x.pt)===ACT.grp));
+  const gcount=g=>all.filter(x=>actGrp(x.pt)===g).length;
+  el.innerHTML=`
+  <div class="headline"><div><div class="eb">품질 개선 · 조치 기록 → 전후 비교 → 효과 판정</div>
+   <h1>이번 달 조치 <em>${mon}건</em>,<br>효과 판정 전 <em>${pend}건</em>입니다.</h1>
+   <p>조치한 날을 기준으로 앞뒤 ${ACT_WIN}일 QMS 일평균(평균·표준편차)을 자동으로 나란히 보여 줍니다${QD&&QD.to?` · QMS 데이터 ~${QD.to}`:''}.</p></div>
+   ${all.length?`<button type="button" class="btn ghost" id="actXlsx" style="display:inline-flex;align-items:center;gap:6px">${ic('download')}엑셀 내려받기</button>`:''}</div>
+  <div class="grid">
+   ${can?`<article class="card full"><div class="pv" style="justify-content:flex-start">${actFormHTML()}</div>
+    <div class="meta"><span class="n">01</span><div><b>조치 기록하기</b><small>배합비·목표값·운전 조건을 바꿨을 때 바로 남깁니다. ‘대상’은 효과를 볼 QMS 시료 위치입니다(예: 배합비 조정 → 원료밀 출구 또는 킬른 요입 LSF).</small></div></div></article>`
+   :`<div class="banner" style="grid-column:1/-1">${ic('info')}조치 기록<span>편집 권한이 있어야 기록할 수 있습니다. 목록은 누구나 볼 수 있습니다.</span></div>`}
+   <article class="card full"><div class="pv" style="justify-content:flex-start;gap:10px">
+     <div class="tvctl" style="gap:8px;flex-wrap:wrap"><span class="seg" role="tablist" aria-label="효과 판정">${[['all','전체',all.length],['pend','판정 전',pend],['done','판정 완료',all.length-pend]].map(([k,t,n])=>`<button type="button" role="tab" aria-selected="${ACT.flt===k}" class="${ACT.flt===k?'on':''}" data-actflt="${k}">${t}<em>${n}</em></button>`).join('')}</span>
+      <div class="filter">${[['all','모든 대상',all.length],...ACT_PTS.map(([g,,s])=>[g,s,gcount(g)])].filter(x=>x[0]==='all'||x[2]).map(([k,t,n])=>`<button type="button" class="fchip${ACT.grp===k?' on':''}" data-actgrp="${k}">${t} ${n}</button>`).join('')}</div></div>
+     <div class="alarm-list">${list.length?list.map(r=>actRowHTML(r,can)).join(''):`<div class="empty-st">${all.length?'이 조건에 맞는 조치 기록이 없습니다.':'아직 조치 기록이 없습니다. 위에서 첫 조치를 남겨 보세요.'}</div>`}</div></div>
+    <div class="meta"><span class="n">${can?'02':'01'}</span><div><b>조치 목록 · 앞뒤 ${ACT_WIN}일 비교</b><small>조치 당일은 앞뒤가 섞여 빼고, 그 전 ${ACT_WIN}일과 그 뒤 ${ACT_WIN}일의 QMS 일평균을 비교합니다(사실: 데이터 계산). 표준편차는 하루 평균끼리의 흩어짐이라 시료 하나하나의 편차보다 작습니다. 다른 조치·원료 변화가 겹치면 차이가 이 조치 때문만은 아닐 수 있습니다.</small></div></div></article>
+  </div>`;
+  bindActs(el);updActBadge();
+}
+function actReadForm(){const f=$('#actForm');if(!f)return;const o=ACT.form||actBlank();[...f.elements].forEach(x=>{if(x.name)o[x.name]=x.value;});ACT.form=o;return o;}
+function bindActs(el){
+  const f=$('#actForm');
+  if(f){
+    f.addEventListener('input',()=>actReadForm());
+    const fpt=$('[name=pt]',f),fit=$('[name=item]',f);   // form.elements.item 은 함수(item())라 이름으로 찾지 않음
+    fpt.onchange=()=>{const o=actReadForm(),its=ACT_ITEMS[actGrp(o.pt)]||[''];if(!its.includes(o.item))o.item=its[0];fit.innerHTML=actItemOpts(o.pt,o.item);fit.disabled=actGrp(o.pt)==='etc';o.item=fit.value;$('#actCtx').innerHTML=actCtx(o);};
+    fit.onchange=()=>{const o=actReadForm();$('#actCtx').innerHTML=actCtx(o);};
+    $$('[data-akind]',f).forEach(b=>b.onclick=()=>{actReadForm();ACT.form.kind=b.dataset.akind;$$('[data-akind]',f).forEach(x=>{const on=x===b;x.classList.toggle('on',on);x.setAttribute('aria-checked',on);});});
+    f.onsubmit=async e=>{e.preventDefault();const o=actReadForm();if(actGrp(o.pt)==='etc')o.item='';
+      const ed=ACT.edit&&ACT.edit!=='new',ok=await actSend({op:'save',id:ed?ACT.edit:undefined,rec:{at:o.at,pt:o.pt,item:o.item,kind:o.kind,what:o.what.trim(),why:o.why.trim(),goal:String(o.goal||'').trim()}},ed?'조치 기록을 고쳤습니다':`조치를 기록했습니다 · ${actPtName(o.pt)}`);
+      if(ok){const keep={pt:o.pt,item:o.item,kind:o.kind};ACT.edit=null;ACT.form=Object.assign(actBlank(),keep);}renderActs();};
+    const c=$('#actCancel');if(c)c.onclick=()=>{ACT.edit=null;ACT.form=actBlank();renderActs();};
+  }
+  $$('[data-actflt]',el).forEach(b=>b.onclick=()=>{ACT.flt=b.dataset.actflt;renderActs();});
+  $$('[data-actgrp]',el).forEach(b=>b.onclick=()=>{ACT.grp=b.dataset.actgrp;renderActs();});
+  $$('[data-actrow]',el).forEach(row=>{const id=row.dataset.actrow,r=ACT.items.find(x=>x.id===id);if(!r)return;
+    $$('[data-actres]',row).forEach(b=>b.onclick=async()=>{const v=r.res===b.dataset.actres?'':b.dataset.actres;if(await actSend({op:'res',id,res:v,resNote:r.resNote||''},v?`효과 판정: ${ACT_RESN[v][0]}`:'효과 판정을 지웠습니다'))renderActs();});
+    const e=$('[data-actedit]',row);if(e)e.onclick=()=>{ACT.edit=id;ACT.form={at:r.at,pt:r.pt,item:r.item,kind:r.kind,what:r.what,why:r.why||'',goal:r.goal??''};renderActs();$('#acts').scrollIntoView({behavior:'smooth',block:'start'});const w=$('#actForm [name=what]');if(w)w.focus();};
+    const d=$('[data-actdel]',row);if(d)d.onclick=async()=>{if(ACT.delAsk!==id){ACT.delAsk=id;renderActs();setTimeout(()=>{if(ACT.delAsk===id){ACT.delAsk=null;if(view==='actions')renderActs({soft:true});}},4000);return;}
+      ACT.delAsk=null;if(await actSend({op:'del',id},'조치 기록을 지웠습니다')){if(ACT.edit===id){ACT.edit=null;ACT.form=actBlank();}}renderActs();};});
+  const x=$('#actXlsx');if(x)x.onclick=actXlsx;
+}
+function actXlsx(){
+  try{const H=a=>a.map(v=>({v,s:XL.H})),num=(v,item)=>v==null?null:{v:+(+v).toFixed((ACT_IT[item]||ACT_IT[''])[2]+1),s:XL.N2},made=new Date();
+    const rows=ACT.items.map(r=>{const w=actGrp(r.pt)==='etc'?null:actWin(r),res=ACT_RESN[r.res];
+      return [r.at.replace('T',' '),actPtName(r.pt),actItName(r.item),actKindName(r.kind),r.what,r.why||'',num(r.goal,r.item),
+        num(w&&w.pre&&w.pre.m,r.item),num(w&&w.pre&&w.pre.sd,r.item),w&&w.pre?w.pre.n:null,num(w&&w.post&&w.post.m,r.item),num(w&&w.post&&w.post.sd,r.item),w&&w.post?w.post.n:null,
+        res?res[0]:'판정 전',r.resNote||'',r.by||'',r.ts?r.ts.replace('T',' '):''];});
+    const S=[{name:'조치 기록',cols:[17,18,10,12,40,40,9,11,11,8,11,11,8,11,24,18,18],freeze:3,rows:[[{v:'Blue365 조치 기록 · 조치 앞뒤 7일 QMS 일평균 비교',s:XL.T}],[{v:`작성 ${ymd(made)} ${hhmm(made)} · QMS 데이터 ~${(QD&&QD.to)||'-'} · 조치 당일 제외 · 표준편차는 일평균끼리(n−1)`,s:XL.G}],
+      H(['조치 일시','대상','항목','종류','무엇을 바꿨나','왜','목표값','조치 전 평균','조치 전 표준편차','조치 전 일수','조치 후 평균','조치 후 표준편차','조치 후 일수','효과 판정','판정 메모','기록','기록 시각']),...rows]}];
+    const name=`Blue365_조치기록_${ymd(made)}.xlsx`;saveBlob(xlsxBook(S),name);toast(`${name} 를 내려받았습니다 (다운로드 폴더)`,'ok');}
+  catch(e){console.error(e);toast('파일을 만들지 못했습니다: '+(e&&e.message||e),'bad');}
+}
 let view='map';
 function setView(v){
-  if(!['map','report','alarms','weather','ships'].includes(v))v='map';view=v;
+  if(!['map','actions','report','alarms','weather','ships'].includes(v))v='map';view=v;
   $$('.view').forEach(s=>s.hidden=s.id!=='view-'+v);
   $$('[data-view]').forEach(a=>a.classList.toggle('on',a.dataset.view===v));
-  if(v==='report')renderReport();if(v==='alarms')renderAlarms();if(v==='weather'){renderWeather();if(Date.now()-WXS.at>10*60e3)pullWeather();}if(v==='ships'){renderShips();if(Date.now()-SHIPV.at>60e3)pullShips();}
+  if(v==='actions')renderActs();if(v==='report')renderReport();if(v==='alarms')renderAlarms();if(v==='weather'){renderWeather();if(Date.now()-WXS.at>10*60e3)pullWeather();}if(v==='ships'){renderShips();if(Date.now()-SHIPV.at>60e3)pullShips();}
   if(v==='map'){lastT=performance.now();}
 }
 function setupShell(){
@@ -3834,7 +4037,7 @@ function backToDefault(){const d=defaultQms();try{localStorage.removeItem('b365-
 async function serverInit(){
   if(location.protocol==='file:')return false;
   try{const r=await fetch('api/status',{cache:'no-store',credentials:'same-origin'});if(r.status===401){toLogin();return true;}if(!r.ok)return false;const s=await r.json();if(!s||s.app!=='blue365')return false;SERVER=s;SERVER.loaded=null;SERVER.sokboApi='sokbo' in s;}catch(e){return false;}
-  await loadMe();await pullCfg();await pullServer(true);await pullSokbo(true);await pullYard();await pullKop();if(SERVER.mms&&SERVER.mms.t)await pullMms();updMmsChip();setInterval(pollServer,20000);renderAll();return true;
+  await loadMe();await pullCfg();await pullServer(true);await pullSokbo(true);await pullYard();await pullKop();await pullAct();if(SERVER.mms&&SERVER.mms.t)await pullMms();updMmsChip();setInterval(pollServer,20000);renderAll();return true;
 }
 const ROLE_KO={admin:'관리자',editor:'편집',viewer:'뷰어'};
 function toLogin(){location.replace('login');}
@@ -3868,6 +4071,7 @@ async function pollServer(){
     SERVER.sokboWatch=s.sokboWatch;if(s.sokbo&&s.sokbo!==SERVER.sokbo)await pullSokbo(false);
     SERVER.yardWatch=s.yardWatch;if(s.yard&&s.yard!==SERVER.yard)await pullYard();
     if('kop' in s&&(s.kop||null)!==(SERVER.kopV??null))await pullKop();
+    if('act' in s&&(s.act||null)!==(SERVER.actV??null))await pullAct();
     SERVER.mms=s.mms;updMmsChip();if(s.mms&&s.mms.t&&s.mms.t!==SERVER.mmsT)await pullMms();}
   catch(e){SERVER.why=`${step} 실패 · ${String(e&&e.message||e).slice(0,80)} · ${hhmm(new Date())}`;console.warn('pollServer',SERVER.why,e);
     if(step==='화면 반영')return;   // 서버는 응답함 — 화면 쪽 오류는 연결 끊김으로 보지 않음
@@ -4310,7 +4514,7 @@ function setupData(){
   addEventListener('drop',e=>{if(e.dataTransfer&&e.dataTransfer.files.length){e.preventDefault();handleFiles(e.dataTransfer.files);}});
   applyQms(defaultQms(),DEFAULT_META,{quiet:true});
   applySokbo(defaultSokbo(),{source:'embedded',fileName:'내장 예시'},{quiet:true,jump:true});
-  serverInit().then(ok=>{if(!ok){if(restoreLocal())toast('이 PC에 올렸던 QMS 데이터를 불러왔습니다','act');restoreSokbo();restoreYard();restoreKop();}
+  serverInit().then(ok=>{if(!ok){if(restoreLocal())toast('이 PC에 올렸던 QMS 데이터를 불러왔습니다','act');restoreSokbo();restoreYard();restoreKop();restoreAct();if(view==='actions')renderActs();}
     WXS.ready=true;if(view==='weather'){if(ok)pullWeather();else renderWeather();}});   // 날씨: 서버 연결이 정해진 뒤 다시 그림
 }
 
